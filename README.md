@@ -20,6 +20,39 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## API: Triggering AWS Fargate Tasks
+
+This project includes a Next.js API route at `POST /api/audits` that:
+
+- Optionally uploads a `.txt` context file to your S3-compatible bucket (Cloudflare R2 supported)
+- Triggers an ECS Fargate task (your worker container) via `RunTask`
+- Passes necessary environment variables to the worker (VIDEO_URL, CALL_TYPE, FORMAT, ALLOWED_BEHAVIORS, SUPPORTING_DOCUMENTS, and S3 creds)
+
+Configure environment variables in `.env.local` (see `.env.api.example`):
+
+```bash
+# AWS & ECS
+AWS_REGION=us-east-1
+ECS_CLUSTER_ARN=arn:aws:ecs:us-east-1:123456789012:cluster/my-cluster
+ECS_TASK_DEFINITION_ARN=arn:aws:ecs:us-east-1:123456789012:task-definition/video-audit-worker:1
+ECS_CONTAINER_NAME=app
+ECS_SUBNET_IDS=subnet-abc,subnet-def
+ECS_SECURITY_GROUP_IDS=sg-123456
+ECS_ASSIGN_PUBLIC_IP=ENABLED
+
+# Worker-specific
+WORKER_GOOGLE_API_KEY=... # API key injected into Fargate task
+
+# S3/R2
+S3_BUCKET_NAME=my-audit-docs
+S3_REGION=auto
+S3_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com
+S3_ACCESS_KEY_ID=...
+S3_SECRET_ACCESS_KEY=...
+```
+
+On the UI, when you submit the form in the modal, it calls `/api/audits` and shows the item as Processing.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:

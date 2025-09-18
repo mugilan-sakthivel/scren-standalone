@@ -1,0 +1,32 @@
+version: "3.8"
+
+services:
+  video-audit-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: video-audit-worker
+
+    # Environment variables for single task execution
+    environment:
+      - NODE_ENV=production
+      - TASK_TYPE=video-processing
+
+    # Minimal volume setup for local testing
+    # In Fargate, files will be passed via S3 or other AWS services
+    volumes:
+      - ./test-input:/app/input:ro
+      - ./test-output:/app/output:rw
+
+    # No persistent ports needed for Fargate
+    # Remove this section when deploying to Fargate
+    ports:
+      - "3000:3000"
+
+    # Fargate resource allocation (adjust as needed)
+    # These are just for local reference
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+          cpus: "0.5"

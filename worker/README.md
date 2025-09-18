@@ -1,0 +1,315 @@
+# Video Audit Worker - AWS Fargate Container
+
+A lightweight Docker container optimized for AWS Fargate deployment. Designed for single-task video/audio processing with FFmpeg and Node.js 24. Each container instance processes one video or call at a time before terminating.
+
+## Features
+
+- **Fargate Optimized**: Designed for AWS Fargate's ephemeral, single-task model
+- **Lightweight**: Alpine Linux base for minimal footprint and fast startup
+- **FFmpeg**: Full FFmpeg installation for video/audio processing
+- **Node.js 24**: Latest LTS for modern JavaScript features
+- **AWS Integration**: Built-in AWS SDK for S3 and other services
+- **Single Task**: Processes one video per container instance
+
+## Architecture
+
+```
+AWS Lambda/API Gateway → SQS → Fargate Task → S3
+                         ↓
+                    [Video Processing]
+                         ↓
+                    S3 Output Bucket
+```
+
+## Container Specifications
+
+- **Base**: `node:24-alpine`
+- **Size**: ~150MB (optimized for fast cold starts)
+- **Memory**: 512MB - 1GB (configurable)
+- **CPU**: 0.25 - 0.5 vCPU (configurable)
+- **Execution**: Single task, then terminate
+
+## Quick Start
+
+### Local Testing
+
+```bash
+# Clone and navigate to worker directory
+cd worker
+
+# Build for local testing
+docker build -t video-audit-worker .
+
+# Test locally with sample video
+mkdir -p test-input test-output
+# Place test video in test-input/
+docker-compose up
+```
+
+### AWS Deployment
+
+## Database (Prisma) Setup
+
+1. Create a database (PostgreSQL recommended) and set `DATABASE_URL` in `worker/.env` (see `worker/.env.prisma.example`).
+2. Ensure `DATABASE_PROVIDER=postgresql` in `worker/.env` (or `mysql`, `sqlite`, etc.).
+3. Install Prisma client and generate types:
+
+```bash
+cd worker
+npm install
+npx prisma generate
+```
+
+4. Run initial migration to create tables:
+
+```bash
+npx prisma migrate dev --name init
+```
+
+This creates the `Audit` and `SupportingDoc` tables to store submissions, processing status, transcription, evaluation, and TXT supporting document references.
+
+1. **Build and push to ECR:**
+
+   ```bash
+   # Build for AWS
+   docker build -t video-audit-worker .
+
+   # Tag for ECR
+   docker tag video-audit-worker:latest YOUR_ECR_REPO:latest
+
+   # Push to ECR
+   docker push YOUR_ECR_REPO:latest
+   ```
+
+2. **Create Fargate Task Definition** (see AWS deployment section)
+
+## Environment Variables
+
+The container uses environment variables for configuration:
+
+```bash
+# Required
+AWS_REGION=us-east-1
+INPUT_S3_BUCKET=your-input-bucket
+OUTPUT_S3_BUCKET=your-output-bucket
+
+# Optional
+NODE_ENV=production
+TASK_TYPE=video-processing
+LOG_LEVEL=info
+MAX_PROCESSING_TIME=300  # 5 minutes
+```
+
+## S3/R2 Integration for Supporting Documents
+
+The worker now supports downloading supporting documents from Cloudflare R2 (S3-compatible storage) for enhanced evaluation and auditing:
+
+### S3/R2 Configuration
+
+```bash
+# S3/R2 Bucket Configuration
+S3_BUCKET_NAME=your-r2-bucket-name
+S3_REGION=auto  # Use 'auto' for R2
+S3_ACCESS_KEY_ID=your_r2_access_key_id
+S3_SECRET_ACCESS_KEY=your_r2_secret_access_key
+S3_ENDPOINT=https://your-account-id.r2.cloudflarestorage.com
+
+# Supporting Documents (TXT files in S3/R2)
+SUPPORTING_DOCUMENTS=sales-script.txt,product-guide.txt,faq.txt
+```
+
+### How It Works
+
+1. **Document Download**: Worker downloads supporting documents from R2/S3 bucket
+2. **Content Extraction**: Uses Gemini AI to extract text content from PDFs, DOCX, and TXT files
+3. **Evaluation Enhancement**: Evaluation process considers both call content and supporting documents
+4. **Content Alignment**: AI evaluates how well the call aligns with provided documentation
+
+### Supported Document Types
+
+- **TXT Files Only**: `.txt` files (read directly for maximum efficiency and cost savings)
+
+### Performance Optimization
+
+- **Direct Reading**: TXT files are read directly without any AI processing
+- **Instant Processing**: No API calls or waiting for AI responses
+- **Cost Effective**: Zero AI tokens used for plain text processing
+- **High Reliability**: Direct file reading is 100% accurate for text content
+
+### Example Usage
+
+```bash
+# Set environment variables
+export S3_BUCKET_NAME=my-audit-docs
+export S3_ACCESS_KEY_ID=your_access_key
+export S3_SECRET_ACCESS_KEY=your_secret_key
+export S3_ENDPOINT=https://abc123.r2.cloudflarestorage.com
+export SUPPORTING_DOCUMENTS=sales-playbook.pdf,objection-handling.docx
+
+# Run the worker
+npm start
+```
+
+The evaluation will now include analysis of how well the call content aligns with your supporting documentation.
+
+## Expected Input/Output
+
+### Input (via S3 or volume mount)
+
+- Video file path or S3 object key
+- Processing parameters (timestamps, quality settings)
+- Output specifications
+
+### Output (to S3 or volume mount)
+
+- Screenshots/thumbnails
+- Processed video segments
+- Audit metadata
+- Processing logs
+
+## FFmpeg Capabilities
+
+Common operations for video audit:
+
+```bash
+# Extract screenshot at specific time
+ffmpeg -i input.mp4 -ss 00:01:30 -vframes 1 -q:v 2 output.jpg
+
+# Extract multiple screenshots
+ffmpeg -i input.mp4 -vf fps=1/10 -q:v 2 output_%04d.jpg
+
+# Get video metadata
+ffmpeg -i input.mp4 -f ffmetadata metadata.txt
+```
+
+## Sample Application Structure
+
+Create `index.js` for single-task processing:
+
+```javascript
+const AWS = require("aws-sdk");
+const ffmpeg = require("fluent-ffmpeg");
+const { v4: uuidv4 } = require("uuid");
+
+const s3 = new AWS.S3();
+
+async function processVideo() {
+  try {
+    // 1. Download video from S3
+    const videoKey = process.env.INPUT_VIDEO_KEY;
+    const inputBucket = process.env.INPUT_S3_BUCKET;
+
+    // 2. Process video with FFmpeg
+    // 3. Upload results to S3
+    // 4. Clean up and exit
+
+    console.log("Task completed successfully");
+    process.exit(0);
+  } catch (error) {
+    console.error("Task failed:", error);
+    process.exit(1);
+  }
+}
+
+// Start processing
+processVideo();
+```
+
+## AWS Fargate Task Definition
+
+Sample task definition for AWS Fargate:
+
+```json
+{
+  "family": "video-audit-worker",
+  "networkMode": "awsvpc",
+  "requiresCompatibilities": ["FARGATE"],
+  "cpu": "512",
+  "memory": "1024",
+  "executionRoleArn": "arn:aws:iam::ACCOUNT:role/ecsTaskExecutionRole",
+  "taskRoleArn": "arn:aws:iam::ACCOUNT:role/videoAuditTaskRole",
+  "containerDefinitions": [
+    {
+      "name": "video-audit-worker",
+      "image": "YOUR_ECR_REPO:latest",
+      "essential": true,
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {
+          "awslogs-group": "/ecs/video-audit-worker",
+          "awslogs-region": "us-east-1",
+          "awslogs-stream-prefix": "ecs"
+        }
+      },
+      "environment": [
+        { "name": "NODE_ENV", "value": "production" },
+        { "name": "AWS_REGION", "value": "us-east-1" },
+        { "name": "INPUT_S3_BUCKET", "value": "your-input-bucket" },
+        { "name": "OUTPUT_S3_BUCKET", "value": "your-output-bucket" }
+      ]
+    }
+  ]
+}
+```
+
+## Cost Optimization
+
+For AWS Fargate:
+
+1. **Use Spot capacity** when possible
+2. **Right-size resources** based on video complexity
+3. **Implement timeout** to prevent runaway tasks
+4. **Use ARM64** instances if compatible (Graviton2)
+
+## Monitoring
+
+- **CloudWatch Logs**: Container stdout/stderr
+- **CloudWatch Metrics**: Task duration, memory usage
+- **X-Ray Tracing**: For detailed performance analysis
+
+## Security
+
+- **IAM Roles**: Least privilege access to S3 and other services
+- **VPC**: Run in private subnets
+- **Secrets**: Use AWS Secrets Manager for sensitive data
+- **Non-root**: Container runs as user 1001
+
+## Troubleshooting
+
+### Common Issues
+
+1. **Task timeout**:
+   - Increase task timeout in Fargate configuration
+   - Optimize FFmpeg commands for faster processing
+
+2. **Memory issues**:
+   - Increase memory allocation in task definition
+   - Process videos in chunks for large files
+
+3. **S3 access**:
+   - Verify IAM permissions
+   - Check bucket policies and CORS settings
+
+### Debugging
+
+```bash
+# Local debugging
+docker run -it --entrypoint /bin/sh video-audit-worker
+
+# Check FFmpeg
+ffmpeg -version
+
+# Test AWS credentials
+aws sts get-caller-identity
+```
+
+## Performance Guidelines
+
+- **Cold start**: ~2-5 seconds for container startup
+- **Processing**: Varies by video size and complexity
+- **Cleanup**: Always clean up temporary files before exit
+- **Timeout**: Set appropriate task timeout (default: 5 minutes)
+
+## License
+
+This Docker configuration is provided as-is for the video audit worker project.

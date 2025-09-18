@@ -1,0 +1,43 @@
+{
+  "name": "video-audit-worker",
+  "version": "1.0.0",
+  "description": "AWS Fargate worker for single video audit task processing with FFmpeg",
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "local-test": "node index.js"
+  },
+  "keywords": [
+    "video",
+    "audio",
+    "audit",
+    "ffmpeg",
+    "screenshot",
+    "ai",
+    "fargate",
+    "aws"
+  ],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@aws-sdk/client-ecs": "^3.891.0",
+    "@aws-sdk/client-s3": "^3.891.0",
+    "@langchain/core": "^0.3.77",
+    "@langchain/google-genai": "^0.2.18",
+    "@langchain/langgraph": "^0.4.9",
+    "@prisma/client": "^6.16.2",
+    "@types/node": "^24.5.2",
+    "dotenv": "^17.2.2",
+    "express": "^5.1.0",
+    "fluent-ffmpeg": "^2.1.2",
+    "googleapis": "^160.0.0",
+    "node-fetch": "^3.3.2",
+    "prisma": "^6.16.2",
+    "tsx": "^4.20.5",
+    "typescript": "^5.9.2"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
