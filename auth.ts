@@ -44,33 +44,5 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
 
       return session;
     },
-    async jwt({ token, user }) {
-      // Pass user information to session callback
-      if (user) {
-        token.email = user.email;
-        token.access = user.access;
-        token.hasRequestedAccess = user.hasRequestedAccess;
-        token.accessDetails = user.accessDetails;
-      }
-      return token;
-    },
-    authorized: async ({ auth }) => {
-      // Check if user is authenticated
-      if (!auth?.user?.email) {
-        return false;
-      }
-
-      // Check if user has access to the service
-      const hasAccess = auth.user.access ?? false;
-
-      console.log("Auth callback:", {
-        email: auth.user.email,
-        hasAccess,
-        hasRequestedAccess: auth.user.hasRequestedAccess,
-        accessDetails: auth.user.accessDetails,
-      });
-
-      return hasAccess;
-    },
   },
 });
