@@ -21,25 +21,30 @@ export default async function ProtectedLayout({
     redirect("/");
   }
 
-  const userEmail = session.user.email;
-
-  // TODO: Performance optimization - memoize/cache this result or move to server-only auth layer
-  // to avoid querying on every render. Consider using React cache or moving to middleware.
-  let ua;
-  try {
-    ua = await prisma.userAccess.findUnique({
-      where: { email: userEmail },
-      select: { access: true, submittedAt: true },
-    });
-  } catch (error) {
-    console.error("Failed to check user access:", error);
-    // On database error, redirect to root for safety
+  // First check session access (faster and already fetched in auth.ts)
+  if (!session?.user?.access) {
+    console.log("User does not have access according to session, redirecting to root");
     redirect("/");
   }
 
-  if (!ua?.access) {
-    // If user has not requested access yet or access was denied, send them to the root to request
-    redirect("/");
+  // Optional: Double-check access from database for critical security
+  // Only do this if you need real-time access revocation
+  const userEmail = session.user.email;
+  try {
+    const ua = await prisma.userAccess.findUnique({
+      where: { email: userEmail },
+      select: { access: true },
+    });
+    
+    // If database shows access revoked, redirect (but don't fail on DB errors)
+    if (ua && !ua.access) {
+      console.log("User access revoked in database, redirecting to root");
+      redirect("/");
+    }
+  } catch (error) {
+    console.error("Failed to check user access from database:", error);
+    // On database error, trust the session data instead of redirecting
+    // This prevents redirect loops when DB is temporarily unavailable
   }
 
   return (

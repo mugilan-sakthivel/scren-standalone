@@ -7,8 +7,9 @@ import Landing from "./landing";
 export default async function Page() {
   const session = await auth();
 
-  // Check if user is authenticated and has access (access info is already in session from auth.ts)
-  if (session?.user?.access) {
+  // Check if user is authenticated and has access
+  // Only redirect if we're confident about the access status
+  if (session?.user?.email && session?.user?.access === true) {
     redirect("/home");
   }
 
