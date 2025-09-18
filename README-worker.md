@@ -127,7 +127,7 @@ SUPPORTING_DOCUMENTS=sales-script.txt,product-guide.txt,faq.txt
 
 ### Supported Document Types
 
-- **TXT Files Only**: `.txt` files (read directly for maximum efficiency and cost savings)
+- TXT files only: `.txt` files (read directly for maximum efficiency and cost savings)
 
 ### Performance Optimization
 
@@ -139,14 +139,12 @@ SUPPORTING_DOCUMENTS=sales-script.txt,product-guide.txt,faq.txt
 ### Example Usage
 
 ```bash
-# Set environment variables
-export S3_BUCKET_NAME=my-audit-docs
-export S3_ACCESS_KEY_ID=your_access_key
-export S3_SECRET_ACCESS_KEY=your_secret_key
-export S3_ENDPOINT=https://abc123.r2.cloudflarestorage.com
-export SUPPORTING_DOCUMENTS=sales-playbook.pdf,objection-handling.docx
+# Copy example env and set values for local run
+cp .env.example .env
+# Edit .env to fill GOOGLE_API_KEY, VIDEO_URL, and S3/R2 values
 
-# Run the worker
+# Run the worker locally
+npm install
 npm start
 ```
 
