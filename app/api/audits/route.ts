@@ -46,9 +46,7 @@ export const GET = auth(async function GET(req) {
   try {
     const audits = await prisma.audit.findMany({
       where: { createdByEmail: userEmail },
-      include: {
-        supportingDocs: true,
-      },
+      include: { supportingDocs: true } as any,
       orderBy: {
         createdAt: "desc",
       },
@@ -65,7 +63,7 @@ export const GET = auth(async function GET(req) {
             ? "Failed"
             : "Processing",
       created: audit.createdAt.toISOString(),
-      callType: audit.callType,
+      callType: (audit as any).callType?.name ?? audit.callType,
       format: audit.format,
       goal: audit.goal,
       behaviors: audit.behaviors,
@@ -116,12 +114,7 @@ export const POST = auth(async function POST(req) {
     const formData = await req.formData();
 
     const videoUrl = String(formData.get("videoUrl") || "");
-    const callType = String(formData.get("callType") || "Sales");
-    const format = String(formData.get("format") || "Video");
-    const goal = String(formData.get("goal") || "");
-    const behaviors = String(formData.get("behaviors") || ""); // comma-separated
-    const additionalContext = String(formData.get("additionalContext") || "");
-    const document = formData.get("document") as File | null;
+    const callTypeId = String(formData.get("callTypeId") || "");
 
     if (!videoUrl) {
       return NextResponse.json(
@@ -130,52 +123,24 @@ export const POST = auth(async function POST(req) {
       );
     }
 
-    // Optional: upload TXT file to S3/R2
-    let uploadedS3Key: string | undefined;
-    if (document) {
-      const fileName = document.name;
-      if (!fileName.toLowerCase().endsWith(".txt")) {
-        return NextResponse.json(
-          { error: "Only .txt files are supported" },
-          { status: 400 },
-        );
-      }
-
-      const accountBucket = process.env.S3_BUCKET_NAME!;
-      if (!accountBucket) {
-        return NextResponse.json(
-          { error: "S3_BUCKET_NAME not configured" },
-          { status: 500 },
-        );
-      }
-
-      const s3Key = `audits/${Date.now()}_${fileName}`;
-      const arrayBuffer = await document.arrayBuffer();
-      const body = Buffer.from(arrayBuffer);
-
-      const s3 = new S3Client({
-        region: process.env.S3_REGION || "auto",
-        endpoint: process.env.S3_ENDPOINT,
-        credentials:
-          process.env.S3_ACCESS_KEY_ID && process.env.S3_SECRET_ACCESS_KEY
-            ? {
-                accessKeyId: process.env.S3_ACCESS_KEY_ID,
-                secretAccessKey: process.env.S3_SECRET_ACCESS_KEY,
-              }
-            : undefined,
-        forcePathStyle: !!process.env.S3_ENDPOINT, // needed for many S3-compatible providers
-      });
-
-      await s3.send(
-        new PutObjectCommand({
-          Bucket: accountBucket,
-          Key: s3Key,
-          Body: body,
-          ContentType: "text/plain",
-        }),
+    if (!callTypeId) {
+      return NextResponse.json(
+        { error: "callTypeId is required" },
+        { status: 400 },
       );
+    }
 
-      uploadedS3Key = s3Key;
+    // Load the call type definition for this user
+    const callType = await (prisma as any).callTypeDef.findFirst({
+      where: { id: callTypeId, createdByEmail: userEmail },
+      include: { docs: true },
+    });
+
+    if (!callType) {
+      return NextResponse.json(
+        { error: "Call type not found" },
+        { status: 404 },
+      );
     }
 
     // Trigger ECS Fargate task
@@ -210,27 +175,26 @@ export const POST = auth(async function POST(req) {
 
     // Container overrides: pass env vars the worker expects
     const containerName = process.env.ECS_CONTAINER_NAME || "app";
-    const allowedBehaviors = behaviors
-      .split(",")
-      .map((b) => b.trim())
-      .filter(Boolean)
+    const allowedBehaviors = ""; // behaviors are now part of Call Type configuration (not yet modeled)
+
+    // Build supporting documents list from call type docs (comma-separated S3 keys)
+    const uploadedS3Key = (callType.docs || [])
+      .map((d: { s3Key: string | null }) => d.s3Key)
+      .filter((k: string | null): k is string => !!k)
       .join(",");
 
     const envVars = [
       { name: "VIDEO_URL", value: videoUrl },
       { name: "USER_EMAIL", value: userEmail },
-      { name: "CALL_TYPE", value: callType },
-      { name: "FORMAT", value: format },
-      { name: "GOAL", value: goal },
+      { name: "CALL_TYPE", value: callType.name },
+      { name: "FORMAT", value: "Video" },
+      { name: "GOAL", value: "" },
       { name: "ALLOWED_BEHAVIORS", value: allowedBehaviors },
       {
         name: "SUPPORTING_DOCUMENTS",
-        value: uploadedS3Key ? uploadedS3Key : "",
+        value: uploadedS3Key,
       },
-      {
-        name: "ADDITIONAL_CONTEXT",
-        value: additionalContext,
-      },
+      { name: "ADDITIONAL_CONTEXT", value: "" },
       {
         name: "GOOGLE_API_KEY",
         value: process.env.WORKER_GOOGLE_API_KEY || "",
@@ -274,7 +238,18 @@ export const POST = auth(async function POST(req) {
     );
 
     const taskArn = runTask.tasks?.[0]?.taskArn;
-    return NextResponse.json({ ok: true, taskArn, uploadedS3Key });
+
+    // Persist audit row with relation to call type
+    await (prisma as any).audit.create({
+      data: {
+        createdByEmail: userEmail,
+        videoUrl,
+        callType: { connect: { id: callType.id } },
+      },
+      include: { callType: true },
+    });
+
+    return NextResponse.json({ ok: true, taskArn });
   } catch (err: any) {
     console.error("API /api/audits error", err);
     return NextResponse.json(

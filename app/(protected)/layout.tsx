@@ -23,7 +23,9 @@ export default async function ProtectedLayout({
 
   // First check session access (faster and already fetched in auth.ts)
   if (!session?.user?.access) {
-    console.log("User does not have access according to session, redirecting to root");
+    console.log(
+      "User does not have access according to session, redirecting to root",
+    );
     redirect("/");
   }
 
@@ -35,7 +37,7 @@ export default async function ProtectedLayout({
       where: { email: userEmail },
       select: { access: true },
     });
-    
+
     // If database shows access revoked, redirect (but don't fail on DB errors)
     if (ua && !ua.access) {
       console.log("User access revoked in database, redirecting to root");

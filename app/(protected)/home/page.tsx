@@ -11,6 +11,7 @@ import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import * as Select from "@radix-ui/react-select";
 
 import AddAuditModal from "./AddAuditModal";
+import AddCallTypeModal, { AddCallTypePayload } from "./AddCallTypeModal";
 
 type Audit = {
   id: string;
@@ -30,9 +31,12 @@ export default function Home() {
   const [audits, setAudits] = useState<Audit[]>([]);
   const [sortBy, setSortBy] = useState<string>("latest");
   const [showModal, setShowModal] = useState(false);
+  const [showCallTypeModal, setShowCallTypeModal] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  // Backend now handles unique naming and storage pathing; no frontend checks required
 
   const fetchAudits = async () => {
     try {
@@ -77,12 +81,7 @@ export default function Home() {
     try {
       const fd = new FormData();
       fd.append("videoUrl", formData.videoUrl);
-      fd.append("callType", formData.callType);
-      fd.append("format", formData.format);
-      fd.append("goal", formData.goal || "");
-      fd.append("behaviors", (formData.behaviors || []).join(","));
-      fd.append("additionalContext", formData.additionalContext || "");
-      if (formData.document) fd.append("document", formData.document);
+      fd.append("callTypeId", formData.callTypeId);
 
       const res = await fetch("/api/audits", { method: "POST", body: fd });
       if (!res.ok) {
@@ -99,8 +98,15 @@ export default function Home() {
     }
   };
 
+  const handleCreateCallType = async (payload: AddCallTypePayload) => {
+    // Modal now handles its own API calls (create, upload, finalize).
+    // This callback exists for backward compatibility and can be used
+    // to refresh lists or show a toast if needed later.
+    return Promise.resolve();
+  };
+
   const handleDeleteLocal = (id: string) => {
-    setAudits((a) => a.filter((x) => x.id !== id));
+    setAudits((prev) => prev.filter((audit) => audit.id !== id));
   };
 
   return (
@@ -108,6 +114,13 @@ export default function Home() {
       <div className="flex justify-between items-center mb-6 mt-10">
         <h2 className="font-medium text-xl">Your audits</h2>
         <div className="flex items-center gap-2">
+          <button
+            onClick={() => setShowCallTypeModal(true)}
+            disabled={submitting}
+            className="px-2.5 py-1 text-sm font-medium cursor-pointer rounded-md border border-r-2 border-b-2 border-green-700 bg-green-500 text-white hover:border-green-800 hover:bg-green-600 disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            {submitting ? "Submitting..." : "Add new call type"}
+          </button>
           <button
             onClick={() => setShowModal(true)}
             disabled={submitting}
@@ -187,52 +200,38 @@ export default function Home() {
               style={{ gridTemplateColumns: "0.5fr 2fr 1fr 1fr 1fr" }}
             >
               <div className="text-gray-900 font-medium">{audit.id}</div>
-              <div className="text-blue-600 flex items-center underline">
-                <a
-                  href={audit.videoUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="truncate max-w-xs inline-block"
-                >
-                  {audit.videoUrl.length > 40
-                    ? `${audit.videoUrl.substring(0, 40)}...`
-                    : audit.videoUrl}
-                </a>
+              <div className="text-gray-700 truncate max-w-xs">
+                {audit.videoUrl}
               </div>
-              <div>
-                <span
-                  className={`px-2 py-1 rounded-full text-xs font-medium ${
-                    audit.status === "Processing"
-                      ? "bg-yellow-100 text-yellow-800"
-                      : audit.status === "Completed"
-                        ? "bg-green-100 text-green-800"
-                        : "bg-red-100 text-red-800"
-                  }`}
-                >
-                  {audit.status}
-                </span>
+              <div
+                className={`font-medium ${
+                  audit.status === "Completed"
+                    ? "text-green-600"
+                    : audit.status === "Failed"
+                      ? "text-red-600"
+                      : "text-blue-600"
+                }`}
+              >
+                {audit.status}
               </div>
-              <div className="text-gray-700 text-xs">
+              <div className="text-gray-500">
                 {formatDistanceToNow(new Date(audit.created), {
                   addSuffix: true,
                 })}
               </div>
               <DropdownMenu.Root>
                 <DropdownMenu.Trigger asChild>
-                  <button className="cursor-pointer border border-gray-300 rounded p-1 w-fit flex items-center">
-                    <EllipsisVertical className="h-3.5 w-3.5" />
+                  <button className="p-1 hover:bg-gray-100 rounded cursor-pointer">
+                    <EllipsisVertical className="h-4 w-4" />
                   </button>
                 </DropdownMenu.Trigger>
                 <DropdownMenu.Portal>
-                  <DropdownMenu.Content className="min-w-32 bg-white border-2 border-gray-200 rounded-lg p-1 z-10">
+                  <DropdownMenu.Content className="bg-white border border-gray-200 rounded-md p-1 shadow-lg z-10 min-w-32">
                     <DropdownMenu.Item
                       onClick={() => handleDeleteLocal(audit.id)}
-                      className="px-2 py-1.5 text-xs text-red-600 cursor-pointer hover:bg-gray-100 rounded"
+                      className="px-2 py-1 text-sm cursor-pointer hover:bg-red-50 text-red-600 rounded"
                     >
-                      Delete (local)
-                    </DropdownMenu.Item>
-                    <DropdownMenu.Item className="px-2 py-1.5 text-xs text-gray-900 cursor-pointer hover:bg-gray-100 rounded">
-                      View Details
+                      Delete
                     </DropdownMenu.Item>
                   </DropdownMenu.Content>
                 </DropdownMenu.Portal>
@@ -246,6 +245,11 @@ export default function Home() {
         open={showModal}
         onOpenChange={setShowModal}
         onSubmit={handleSubmit}
+      />
+      <AddCallTypeModal
+        open={showCallTypeModal}
+        onOpenChange={setShowCallTypeModal}
+        onSubmit={handleCreateCallType}
       />
     </>
   );

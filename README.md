@@ -28,7 +28,7 @@ This project includes a Next.js API route at `POST /api/audits` that:
 - Triggers an ECS Fargate task (your worker container) via `RunTask`
 - Passes necessary environment variables to the worker (VIDEO_URL, CALL_TYPE, FORMAT, ALLOWED_BEHAVIORS, SUPPORTING_DOCUMENTS, and S3 creds)
 
-Configure environment variables in `.env.local` (see `.env.api.example`):
+Configure environment variables in `.env.local` (see `.env.example`):
 
 ```bash
 # AWS & ECS
@@ -52,6 +52,21 @@ S3_SECRET_ACCESS_KEY=...
 ```
 
 On the UI, when you submit the form in the modal, it calls `/api/audits` and shows the item as Processing.
+
+## Local Setup
+
+1. Copy env example and fill values:
+
+```bash
+cp .env.example .env.local
+```
+
+2. Install deps and run:
+
+```bash
+npm install
+npm run dev
+```
 
 ## Learn More
 
