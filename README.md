@@ -24,9 +24,25 @@ This project uses [`next/font`](https://nextjs.org/docs/app/building-your-applic
 
 This project includes a Next.js API route at `POST /api/audits` that:
 
-- Optionally uploads a `.txt` context file to your S3-compatible bucket (Cloudflare R2 supported)
+- Creates an audit record in the database with status "PROCESSING"
 - Triggers an ECS Fargate task (your worker container) via `RunTask`
-- Passes necessary environment variables to the worker (VIDEO_URL, CALL_TYPE, FORMAT, ALLOWED_BEHAVIORS, SUPPORTING_DOCUMENTS, and S3 creds)
+- Passes the `AUDIT_ID` environment variable to the worker
+- The worker fetches all required details from the database using the audit ID
+
+### Supported Video Sources
+
+The worker automatically handles various video sources including:
+
+- **Direct URLs**: Standard HTTP/HTTPS video URLs
+- **Google Drive**: Public Google Drive files (automatically converts sharing links to download links)
+  - Supports all Google Drive URL formats:
+    - `https://drive.google.com/file/d/FILE_ID/view?usp=sharing`
+    - `https://drive.google.com/open?id=FILE_ID`
+    - `https://docs.google.com/uc?id=FILE_ID`
+  - Handles large files with confirmation pages
+  - Validates public access permissions
+
+**Note**: For Google Drive files, ensure they are set to "Anyone with the link can view" (public access).
 
 Configure environment variables in `.env.local` (see `.env.example`):
 

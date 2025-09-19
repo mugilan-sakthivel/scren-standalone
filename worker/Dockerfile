@@ -1,41 +1,37 @@
-# Use Alpine Linux as base image for minimal footprint
+# Minimal Node.js image with musl (Alpine) and FFmpeg for audio extraction
 FROM node:24-alpine
 
 # Set working directory
 WORKDIR /app
 
-# Install system dependencies including FFmpeg and Bun
-RUN apk update && apk add --no-cache \
+# Install system dependencies (ffmpeg for fluent-ffmpeg)
+RUN apk add --no-cache \
     ffmpeg \
-    curl \
     bash \
-    && rm -rf /var/cache/apk/*
+    curl
 
-# Install Bun
-RUN curl -fsSL https://bun.sh/install | bash
+# Copy dependency manifests first to leverage Docker layer caching
+COPY package.json ./
 
-# Add Bun to PATH
-ENV PATH="/root/.bun/bin:$PATH"
+# Install production dependencies only
+RUN npm install --omit=dev && npm cache clean --force
 
-# Copy package files first for better layer caching
-COPY package*.json bun.lock ./
+# Prisma needs the schema to generate the client at build time
+COPY prisma ./prisma
 
-# Install Node.js dependencies using Bun
-RUN bun install --production && bun cache clean
+# Generate Prisma client (targets linux-musl automatically on Alpine)
+RUN npx prisma generate
 
-# Create a non-root user for security
-RUN addgroup -g 1001 -S nodejs && \
-    adduser -S worker -u 1001 -G nodejs
-
-# Copy application code
+# Copy the rest of the application source
 COPY . .
 
-# Change ownership of the app directory to the nodejs user
-RUN chown -R worker:nodejs /app
+# Create runtime directories used by the app and set permissions
+RUN mkdir -p /app/temp /app/output && \
+    chown -R node:node /app
 
-# Switch to non-root user
-USER worker
+# Run as non-root user from the Node image
+USER node
 
-# For Fargate: single task execution, no persistent ports needed
-# CMD will be overridden by Fargate task definition
+# The worker is a single-run process (no ports exposed)
+ENV NODE_ENV=production
 CMD ["node", "index.js"]

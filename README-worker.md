@@ -37,36 +37,29 @@ AWS Lambda/API Gateway → SQS → Fargate Task → S3
 # Clone and navigate to worker directory
 cd worker
 
-# Build for local testing
+# Build the image
 docker build -t video-audit-worker .
 
 # Test locally with sample video
-mkdir -p test-input test-output
-# Place test video in test-input/
-docker-compose up
+mkdir -p test-output
+# Copy and edit env
+cp .env.example .env
+# Fill AUDIT_ID, GOOGLE_API_KEY, DATABASE_URL, and S3/R2 settings if you use supporting docs
+
+# Run (will process once and exit)
+docker compose up --build
 ```
 
 ### AWS Deployment
 
 ## Database (Prisma) Setup
 
-1. Create a database (PostgreSQL recommended) and set `DATABASE_URL` in `worker/.env` (see `worker/.env.prisma.example`).
-2. Ensure `DATABASE_PROVIDER=postgresql` in `worker/.env` (or `mysql`, `sqlite`, etc.).
-3. Install Prisma client and generate types:
+Prisma client is generated during Docker build. Ensure your DB already has the required tables/migrations applied from the main app. For local dev outside Docker:
 
 ```bash
-cd worker
 npm install
 npx prisma generate
 ```
-
-4. Run initial migration to create tables:
-
-```bash
-npx prisma migrate dev --name init
-```
-
-This creates the `Audit` and `SupportingDoc` tables to store submissions, processing status, transcription, evaluation, and TXT supporting document references.
 
 1. **Build and push to ECR:**
 
@@ -75,30 +68,46 @@ This creates the `Audit` and `SupportingDoc` tables to store submissions, proces
    docker build -t video-audit-worker .
 
    # Tag for ECR
-   docker tag video-audit-worker:latest YOUR_ECR_REPO:latest
-
-   # Push to ECR
-   docker push YOUR_ECR_REPO:latest
    ```
+
+# Authenticate to ECR (example for us-east-1)
+
+aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin <ACCOUNT_ID>.dkr.ecr.us-east-1.amazonaws.com
+
+# Create repository if not exists
+
+aws ecr describe-repositories --repository-names video-audit-worker || \
+ aws ecr create-repository --repository-name video-audit-worker
+
+# Tag and push
+
+docker tag video-audit-worker:latest <ACCOUNT_ID>.dkr.ecr.us-east-1.amazonaws.com/video-audit-worker:latest
+
+# Push to ECR
+
+docker push <ACCOUNT_ID>.dkr.ecr.us-east-1.amazonaws.com/video-audit-worker:latest
+
+````
 
 2. **Create Fargate Task Definition** (see AWS deployment section)
 
 ## Environment Variables
 
-The container uses environment variables for configuration:
+Set these in your Task Definition or `.env` for local runs:
 
 ```bash
 # Required
-AWS_REGION=us-east-1
-INPUT_S3_BUCKET=your-input-bucket
-OUTPUT_S3_BUCKET=your-output-bucket
+AUDIT_ID=the_audit_id_to_process
+GOOGLE_API_KEY=your_gemini_api_key
+DATABASE_URL=postgresql://user:password@host:5432/dbname?schema=public
 
-# Optional
-NODE_ENV=production
-TASK_TYPE=video-processing
-LOG_LEVEL=info
-MAX_PROCESSING_TIME=300  # 5 minutes
-```
+# Optional (required only if using supporting docs stored in S3/R2)
+S3_BUCKET_NAME=your-r2-bucket-name
+S3_REGION=auto
+S3_ACCESS_KEY_ID=your_r2_access_key_id
+S3_SECRET_ACCESS_KEY=your_r2_secret_access_key
+S3_ENDPOINT=https://your-account-id.r2.cloudflarestorage.com
+````
 
 ## S3/R2 Integration for Supporting Documents
 
@@ -229,7 +238,7 @@ Sample task definition for AWS Fargate:
   "containerDefinitions": [
     {
       "name": "video-audit-worker",
-      "image": "YOUR_ECR_REPO:latest",
+      "image": "<ACCOUNT_ID>.dkr.ecr.us-east-1.amazonaws.com/video-audit-worker:latest",
       "essential": true,
       "logConfiguration": {
         "logDriver": "awslogs",
@@ -241,9 +250,21 @@ Sample task definition for AWS Fargate:
       },
       "environment": [
         { "name": "NODE_ENV", "value": "production" },
-        { "name": "AWS_REGION", "value": "us-east-1" },
-        { "name": "INPUT_S3_BUCKET", "value": "your-input-bucket" },
-        { "name": "OUTPUT_S3_BUCKET", "value": "your-output-bucket" }
+        { "name": "AUDIT_ID", "value": "<audit-id>" },
+        {
+          "name": "GOOGLE_API_KEY",
+          "value": "/aws/secretsmanager/path/or-plain-key"
+        },
+        {
+          "name": "DATABASE_URL",
+          "value": "/aws/secretsmanager/path/or-plain-url"
+        },
+        { "name": "S3_BUCKET_NAME", "value": "your-r2-bucket-name" },
+        { "name": "S3_REGION", "value": "auto" },
+        {
+          "name": "S3_ENDPOINT",
+          "value": "https://your-account-id.r2.cloudflarestorage.com"
+        }
       ]
     }
   ]

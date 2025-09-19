@@ -8,12 +8,7 @@ generator client {
 }
 
 // === Enums aligned with UI selections ===
-enum CallType {
-  Sales
-  Demo
-  Support
-  FollowUp
-}
+// Removed CallType enum in favor of relational CallTypeDef model
 
 enum CallFormat {
   VoiceOnly
@@ -28,6 +23,12 @@ enum AuditStatus {
   FAILED
 }
 
+// New enums for CallType question configurations
+enum AnswerType {
+  MULTIPLE_CHOICE
+  TEXT
+}
+
 // === Core models ===
 model Audit {
   id             String   @id @default(cuid())
@@ -37,8 +38,10 @@ model Audit {
 
   // Inputs from UI
   videoUrl          String
-  callType          CallType
-  format            CallFormat
+  // Link to a user-defined Call Type
+  callType          CallTypeDef @relation(fields: [callTypeId], references: [id], onDelete: Restrict)
+  callTypeId        String
+  format            CallFormat  @default(Video)
   goal              String?
   behaviors         String[] // e.g., ["Friendly","Concise"]
   additionalContext String?
@@ -61,6 +64,7 @@ model Audit {
   @@index([createdAt])
   @@index([status])
   @@index([createdByEmail])
+  @@index([callTypeId])
 }
 
 model SupportingDoc {
@@ -74,6 +78,55 @@ model SupportingDoc {
   // Storage and content
   s3Key String
   text  String? // extracted text (read from TXT)
+}
+
+// User-defined Call Type and configuration
+model CallTypeDef {
+  id             String   @id @default(cuid())
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  createdByEmail String
+
+  name        String
+  description String
+
+  // Relations
+  questions CallTypeQuestion[]
+  docs      CallTypeDoc[]
+  audits    Audit[]
+
+  @@index([createdByEmail])
+}
+
+model CallTypeQuestion {
+  id         String      @id @default(cuid())
+  createdAt  DateTime    @default(now())
+  callType   CallTypeDef @relation(fields: [callTypeId], references: [id], onDelete: Cascade)
+  callTypeId String
+
+  question            String
+  questionDescription String?
+  answerType          AnswerType
+  // For MULTIPLE_CHOICE
+  options             String[]
+  // For TEXT
+  characterLimit      Int?
+
+  @@index([callTypeId])
+}
+
+model CallTypeDoc {
+  id         String      @id @default(cuid())
+  createdAt  DateTime    @default(now())
+  callType   CallTypeDef @relation(fields: [callTypeId], references: [id], onDelete: Cascade)
+  callTypeId String
+
+  name   String
+  reason String
+  // Optional uploaded file per suggestion (S3 key)
+  s3Key  String?
+
+  @@index([callTypeId])
 }
 
 model UserAccess {
