@@ -6,13 +6,6 @@ const config = {
   // Gemini key (unrelated to Drive); keep available for AI parts of the worker
   geminiApiKey: process.env.GEMINI_API_KEY,
 
-  // S3/R2 Configuration
-  s3BucketName: process.env.S3_BUCKET_NAME,
-  s3Region: process.env.S3_REGION || "auto", // 'auto' for R2
-  s3AccessKeyId: process.env.S3_ACCESS_KEY_ID,
-  s3SecretAccessKey: process.env.S3_SECRET_ACCESS_KEY,
-  s3Endpoint: process.env.S3_ENDPOINT, // For R2: https://<account-id>.r2.cloudflarestorage.com
-
   // Database
   databaseUrl: process.env.DATABASE_URL,
 };
