@@ -1,5 +1,6 @@
 import fs from "fs";
 import { StateGraph, START, END } from "@langchain/langgraph";
+import { z } from "zod";
 import { logError, logInfo } from "./utils/logger.js";
 import { downloadAllFiles, extractDocumentContent } from "./lib/s3.js";
 import { initializeGemini } from "./lib/gemini.js";
@@ -8,18 +9,18 @@ import { initializeGemini } from "./lib/gemini.js";
 // - transcriptionNode: Gemini transcribes base64 audio guided by prompt using call type/format; outputs text transcription.
 // - evaluationNode: Gemini evaluates the call using transcription and supporting docs content; outputs evaluation text.
 
-// Define the state structure for LangGraph
-const State = {
-  audioPath: null,
-  transcription: null,
-  evaluation: null,
-  callType: null,
-  format: null,
-  supportingDocuments: null, // S3 keys
-  supportingDocumentPaths: null, // Local file paths
-  supportingDocumentContents: null, // Extracted text content
-  errors: [],
-};
+// Define the state structure for LangGraph (Zod schema)
+const State = z.object({
+  audioPath: z.string(),
+  transcription: z.string().nullable(),
+  evaluation: z.string().nullable(),
+  callType: z.string(),
+  format: z.string(),
+  supportingDocuments: z.array(z.string()).nullable(), // S3 keys
+  supportingDocumentPaths: z.record(z.string()).nullable(), // Local file paths
+  supportingDocumentContents: z.record(z.string()).nullable(), // Extracted text content
+  errors: z.array(z.string()),
+});
 
 // Supporting documents processing node
 async function supportingDocumentsNode(state) {

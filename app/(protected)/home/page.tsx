@@ -197,11 +197,19 @@ export default function Home() {
           sortedAudits.map((audit) => (
             <div
               key={audit.id}
-              className="grid gap-4 border-b border-gray-200 last:border-b-0 items-center justify-center text-sm px-4 py-3"
+              className="grid gap-4 border-b border-gray-200 last:border-b-0 items-center justify-center text-sm px-4 py-3 min-w-0"
               style={{ gridTemplateColumns: "0.5fr 2fr 1fr 1fr 1fr" }}
             >
-              <div className="text-gray-900 font-medium">{audit.id}</div>
-              <div className="text-gray-700 truncate max-w-xs">
+              <div
+                className="text-gray-900 font-medium truncate min-w-0"
+                title={audit.id}
+              >
+                {audit.id}
+              </div>
+              <div
+                className="text-gray-700 truncate min-w-0"
+                title={audit.videoUrl}
+              >
                 {audit.videoUrl}
               </div>
               <div
@@ -222,12 +230,12 @@ export default function Home() {
               </div>
               <DropdownMenu.Root>
                 <DropdownMenu.Trigger asChild>
-                  <button className="p-1 hover:bg-gray-100 rounded cursor-pointer">
+                  <button className="p-1 hover:bg-gray-100 w-fit rounded cursor-pointer">
                     <EllipsisVertical className="h-4 w-4" />
                   </button>
                 </DropdownMenu.Trigger>
                 <DropdownMenu.Portal>
-                  <DropdownMenu.Content className="bg-white border border-gray-200 rounded-md p-1 shadow-lg z-10 min-w-32">
+                  <DropdownMenu.Content className="bg-white border-2 border-gray-200 rounded-md p-1 z-10 min-w-32">
                     <DropdownMenu.Item
                       onClick={() => handleDeleteLocal(audit.id)}
                       className="px-2 py-1 text-sm cursor-pointer hover:bg-red-50 text-red-600 rounded"
