@@ -48,9 +48,9 @@ Configure environment variables in `.env.local` (see `.env.example`):
 
 ```bash
 # AWS & ECS
-AWS_REGION=us-east-1
-ECS_CLUSTER_ARN=arn:aws:ecs:us-east-1:123456789012:cluster/my-cluster
-ECS_TASK_DEFINITION_ARN=arn:aws:ecs:us-east-1:123456789012:task-definition/video-audit-worker:1
+AWS_REGION=ap-south-1
+ECS_CLUSTER_ARN=arn:aws:ecs:ap-south-1:123456789012:cluster/my-cluster
+ECS_TASK_DEFINITION_ARN=arn:aws:ecs:ap-south-1:123456789012:task-definition/video-audit-worker:1
 ECS_CONTAINER_NAME=app
 ECS_SUBNET_IDS=subnet-abc,subnet-def
 ECS_SECURITY_GROUP_IDS=sg-123456

@@ -70,9 +70,9 @@ npx prisma generate
    # Tag for ECR
    ```
 
-# Authenticate to ECR (example for us-east-1)
+# Authenticate to ECR (example for ap-south-1)
 
-aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin <ACCOUNT_ID>.dkr.ecr.us-east-1.amazonaws.com
+aws ecr get-login-password --region ap-south-1 | docker login --username AWS --password-stdin <ACCOUNT_ID>.dkr.ecr.ap-south-1.amazonaws.com
 
 # Create repository if not exists
 
@@ -81,11 +81,11 @@ aws ecr describe-repositories --repository-names video-audit-worker || \
 
 # Tag and push
 
-docker tag video-audit-worker:latest <ACCOUNT_ID>.dkr.ecr.us-east-1.amazonaws.com/video-audit-worker:latest
+docker tag video-audit-worker:latest <ACCOUNT_ID>.dkr.ecr.ap-south-1.amazonaws.com/video-audit-worker:latest
 
 # Push to ECR
 
-docker push <ACCOUNT_ID>.dkr.ecr.us-east-1.amazonaws.com/video-audit-worker:latest
+docker push <ACCOUNT_ID>.dkr.ecr.ap-south-1.amazonaws.com/video-audit-worker:latest
 
 ````
 
@@ -238,13 +238,13 @@ Sample task definition for AWS Fargate:
   "containerDefinitions": [
     {
       "name": "video-audit-worker",
-      "image": "<ACCOUNT_ID>.dkr.ecr.us-east-1.amazonaws.com/video-audit-worker:latest",
+      "image": "<ACCOUNT_ID>.dkr.ecr.ap-south-1.amazonaws.com/video-audit-worker:latest",
       "essential": true,
       "logConfiguration": {
         "logDriver": "awslogs",
         "options": {
           "awslogs-group": "/ecs/video-audit-worker",
-          "awslogs-region": "us-east-1",
+          "awslogs-region": "ap-south-1",
           "awslogs-stream-prefix": "ecs"
         }
       },

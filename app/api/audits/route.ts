@@ -152,8 +152,34 @@ export const POST = auth(async function POST(req) {
       );
     }
 
+    // Network configuration (required for Fargate tasks with awsvpc)
+    const subnetEnv = process.env.ECS_SUBNETS; // comma-separated subnet IDs
+    const securityGroupEnv = process.env.ECS_SECURITY_GROUPS; // optional comma-separated SG IDs
+    const assignPublicIpEnv = process.env.ECS_ASSIGN_PUBLIC_IP || "ENABLED"; // ENABLED | DISABLED
+
+    if (!subnetEnv) {
+      return NextResponse.json(
+        {
+          error:
+            "ECS network configuration missing (ECS_SUBNETS). Provide comma-separated subnet IDs.",
+        },
+        { status: 500 },
+      );
+    }
+
+    const subnets = subnetEnv
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const securityGroups = (securityGroupEnv || "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const assignPublicIp: "ENABLED" | "DISABLED" =
+      assignPublicIpEnv === "DISABLED" ? "DISABLED" : "ENABLED";
+
     const ecs = new ECSClient({
-      region: process.env.AWS_REGION || "us-east-1",
+      region: process.env.AWS_REGION || "ap-south-1",
       credentials: {
         accessKeyId: process.env.AWS_ACCESS_KEY_ID || "",
         secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY || "",
@@ -183,6 +209,13 @@ export const POST = auth(async function POST(req) {
         taskDefinition,
         launchType: "FARGATE",
         platformVersion: "LATEST",
+        networkConfiguration: {
+          awsvpcConfiguration: {
+            subnets,
+            ...(securityGroups.length ? { securityGroups } : {}),
+            assignPublicIp,
+          },
+        },
         overrides: {
           containerOverrides: [
             {
