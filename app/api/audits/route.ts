@@ -67,7 +67,7 @@ export const GET = auth(async function GET(req) {
       // No per-audit document; docs live on call type now
       documentUrl: undefined,
       transcription: audit.transcription,
-      evaluation: audit.evaluation,
+      // structured results now in related tables; keep listing lean
     }));
 
     return NextResponse.json(transformedAudits);

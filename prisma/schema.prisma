@@ -29,6 +29,13 @@ enum AnswerType {
   TEXT
 }
 
+// NEW: For structured feedback
+enum FeedbackPriority {
+  HIGH
+  MEDIUM
+  LOW
+}
+
 // === Core models ===
 model Audit {
   id             String   @id @default(cuid())
@@ -51,7 +58,10 @@ model Audit {
 
   // Outputs from pipeline
   transcription String?
-  evaluation    String?
+  
+  // NEW: Relations to structured evaluation data
+  answers  AuditAnswer[]
+  feedback AuditFeedback[]
 
   // Optional media metadata
   // (moved out in future: results table)
@@ -81,8 +91,8 @@ model CallTypeDef {
 }
 
 model CallTypeQuestion {
-  id          String     @id @default(cuid())
-  createdAt   DateTime   @default(now())
+  id          String      @id @default(cuid())
+  createdAt   DateTime    @default(now())
   callType    CallTypeDef @relation(fields: [callTypeId], references: [id], onDelete: Cascade)
   callTypeId  String
 
@@ -93,6 +103,9 @@ model CallTypeQuestion {
   options              String[]
   // For TEXT
   characterLimit       Int?
+
+  // Relation
+  answers AuditAnswer[]
 
   @@index([callTypeId])
 }
@@ -177,4 +190,32 @@ model VerificationToken {
   expires    DateTime
 
   @@unique([identifier, token])
+}
+
+// NEW: Stores a single answer to a call type question for a specific audit
+model AuditAnswer {
+  id            String           @id @default(cuid())
+  audit         Audit            @relation(fields: [auditId], references: [id], onDelete: Cascade)
+  auditId       String
+  question      CallTypeQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  questionId    String
+  answer        String   // Storing boolean/enum answers as a string for simplicity
+  justification String?
+
+  @@index([auditId])
+  @@index([questionId])
+}
+
+// NEW: Stores a single piece of actionable feedback for a specific audit
+model AuditFeedback {
+  id             String   @id @default(cuid())
+  audit          Audit    @relation(fields: [auditId], references: [id], onDelete: Cascade)
+  auditId        String
+  title          String
+  recommendation String
+  evidence       String
+  priority       FeedbackPriority
+  metric         String
+
+  @@index([auditId])
 }

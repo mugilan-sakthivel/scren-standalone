@@ -4,7 +4,11 @@ import fs from "fs";
 import path from "path";
 
 import { config, validateConfig } from "./config/config.js";
-import { fetchAuditById, updateAuditResults } from "./lib/prisma.js";
+import {
+  fetchAuditById,
+  markAuditProcessing,
+  updateAuditResults,
+} from "./lib/prisma.js";
 import { prepareMedia } from "./utils/media.js";
 import { createWorkflow } from "./workflow.js";
 
@@ -23,7 +27,7 @@ async function main() {
     audit = await fetchAuditById(config.auditId);
 
     // Update audit status to PROCESSING
-    await updateAuditResults(audit.id, null, null, []);
+    await markAuditProcessing(audit.id);
 
     console.log("Audit details fetched:");
     console.log("- Video URL:", audit.videoUrl);
@@ -53,7 +57,10 @@ async function main() {
           return {
             question: q.question,
             type: "enum",
-            labels: Array.isArray(q.options) && q.options.length > 0 ? q.options : ["Yes", "No"],
+            labels:
+              Array.isArray(q.options) && q.options.length > 0
+                ? q.options
+                : ["Yes", "No"],
           };
         }
         // TEXT -> turn into a binary presence check to fit the schema
@@ -97,14 +104,16 @@ async function main() {
       console.log("\n=== FEEDBACK (actionable) ===");
       console.log(JSON.stringify(result.feedback, null, 2));
     }
-    if (result.evaluation) {
-      console.log("\n=== COMBINED EVALUATION JSON ===");
-      console.log(result.evaluation);
-    }
+    // evaluation is no longer stored directly; we build rows instead
 
-    // Save results to database (store AI outputs: transcription and evaluation, plus any errors)
+    // Save results to database (store AI outputs: transcription, answers, feedback, plus any errors)
     console.log("Saving audit results to database...");
-    await updateAuditResults(audit.id, result.transcription, result.evaluation, result.errors || []);
+    await updateAuditResults(audit.id, {
+      transcription: result.transcription,
+      analysis: result.analysis,
+      feedback: result.feedback,
+      errors: result.errors || [],
+    });
 
     console.log("Process completed successfully");
   } catch (error) {
@@ -113,7 +122,7 @@ async function main() {
     // Update audit status to FAILED if we have an audit ID
     if (audit?.id) {
       try {
-        await updateAuditResults(audit.id, null, null, [error.message]);
+        await updateAuditResults(audit.id, { errors: [error.message] });
       } catch (updateError) {
         console.error("Failed to update audit status:", updateError.message);
       }

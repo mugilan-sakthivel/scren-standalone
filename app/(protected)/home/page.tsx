@@ -24,7 +24,6 @@ type Audit = {
   behaviors?: string[];
   documentUrl?: string;
   transcription?: string;
-  evaluation?: string;
 };
 
 export default function Home() {

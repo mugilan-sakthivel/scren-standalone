@@ -16,8 +16,8 @@ import { initializeGemini } from "./lib/gemini.js";
 // Question schema used in analysis
 const QuestionSchema = z.object({
   question: z.string(),
-  type: z.enum(["boolean", "enum"]),
-  labels: z.array(z.string()).min(1),
+  type: z.enum(["boolean", "enum", "text"]),
+  labels: z.array(z.string()).default([]),
 });
 
 // Define the state structure for LangGraph (Zod schema)
@@ -61,8 +61,6 @@ async function supportingDocumentsNode(state) {
 
     // Extract content from documents (TXT only)
     const documentContents = await extractDocumentContent(documentPaths);
-
-    logInfo("Supporting documents processed successfully");
 
     return {
       ...state,
@@ -160,8 +158,6 @@ async function transcriptionNode(state) {
 
     const transcription = lines.join("\n");
 
-    
-
     return {
       ...state,
       lines,
@@ -171,7 +167,10 @@ async function transcriptionNode(state) {
     console.error("Transcription failed:", error);
     return {
       ...state,
-      errors: [...state.errors, `Transcription error: ${error?.message || String(error)}`],
+      errors: [
+        ...state.errors,
+        `Transcription error: ${error?.message || String(error)}`,
+      ],
     };
   }
 }
@@ -187,8 +186,12 @@ async function analysisNode(state) {
       answers: z.array(
         z.object({
           question: z.string().describe("Original question text"),
-          type: z.enum(["boolean", "enum"]).describe("Question type"),
-          answer: z.string().describe("Must be one of the provided labels for that question"),
+          type: z.enum(["boolean", "enum", "text"]).describe("Question type"),
+          answer: z
+            .string()
+            .describe(
+              "If type is enum/boolean: must be one of provided labels. If text: short free-text answer.",
+            ),
           justification: z
             .string()
             .describe(
@@ -211,7 +214,9 @@ async function analysisNode(state) {
     const questionsBlock = questions
       .map((q, idx) => {
         const labelList = (q.labels || []).map((l) => `"${l}"`).join(", ");
-        return `${idx + 1}.\n   type=${q.type}\n   labels=[${labelList}]\n   text=${q.question}`;
+        const labelsLine =
+          q.type === "text" ? "labels=[free-text]" : `labels=[${labelList}]`;
+        return `${idx + 1}.\n   type=${q.type}\n   ${labelsLine}\n   text=${q.question}`;
       })
       .join("\n\n");
 
@@ -233,7 +238,8 @@ async function analysisNode(state) {
       "You are a call QA analyst. Analyze the following call transcript lines.",
       "Important:",
       "- The transcript lines are romanized (Latin letters) and include language codes, speakers, and timestamps.",
-      "- Use the provided domain context and strictly answer using ONLY one of the labels for each question.",
+      "- For enum/boolean questions: strictly answer using ONLY one of the provided labels.",
+      "- For text questions: provide a concise free-text answer (respect any character limit implicitly).",
       "- If evidence is ambiguous, pick the closest label from the provided list. Do not invent new labels.",
       "- Provide a concise justification that points to specific evidence, including timestamps and speakers when possible.",
     ].join("\n");
@@ -244,7 +250,10 @@ async function analysisNode(state) {
       ),
       new HumanMessage({
         content: [
-          { type: "text", text: `${analysisInstructions}\n\nContext:\n${contextBlock}` },
+          {
+            type: "text",
+            text: `${analysisInstructions}\n\nContext:\n${contextBlock}`,
+          },
           { type: "text", text: `\n\nQuestions:\n${questionsBlock}` },
           {
             type: "text",
@@ -256,12 +265,17 @@ async function analysisNode(state) {
 
     // Post-validation: align by position or question text, enforce labels
     const cleaned = (response.answers || []).map((a, i) => {
-      const q = questions[i] || questions.find((qq) => qq.question === a.question);
+      const q =
+        questions[i] || questions.find((qq) => qq.question === a.question);
       const allowed = q?.labels || [];
       const normalized = (a.answer || "").trim();
-      const finalAnswer = allowed.includes(normalized)
-        ? normalized
-        : allowed[0] ?? normalized;
+      let finalAnswer = normalized;
+      const typ = (a.type || q?.type || "enum").toLowerCase();
+      if (typ === "enum" || typ === "boolean") {
+        finalAnswer = allowed.includes(normalized)
+          ? normalized
+          : (allowed[0] ?? normalized);
+      }
       return {
         question: a.question || q?.question || `Q${i + 1}`,
         type: a.type || q?.type || "enum",
@@ -278,7 +292,10 @@ async function analysisNode(state) {
     console.error("Analysis failed:", error);
     return {
       ...state,
-      errors: [...state.errors, `Analysis error: ${error?.message || String(error)}`],
+      errors: [
+        ...state.errors,
+        `Analysis error: ${error?.message || String(error)}`,
+      ],
     };
   }
 }
@@ -296,7 +313,7 @@ async function feedbackNode(state) {
             title: z
               .string()
               .describe(
-                "Short, specific behavior to improve (e.g., \"Confirm customer name within first 15s\")",
+                'Short, specific behavior to improve (e.g., "Confirm customer name within first 15s")',
               ),
             recommendation: z
               .string()
@@ -314,7 +331,9 @@ async function feedbackNode(state) {
             metric: z
               .string()
               .optional()
-              .describe('Optional measurable indicator to track (e.g., "Greeting within 10s").'),
+              .describe(
+                'Optional measurable indicator to track (e.g., "Greeting within 10s").',
+              ),
           }),
         )
         .min(1)
@@ -328,23 +347,33 @@ async function feedbackNode(state) {
     const transcriptBlock = Array.isArray(state.lines)
       ? state.lines.join("\n")
       : state.transcription || "";
-    const analysisBlock = state.analysis ? JSON.stringify(state.analysis, null, 2) : "";
+    const analysisBlock = state.analysis
+      ? JSON.stringify(state.analysis, null, 2)
+      : "";
 
     const coachingInstructions = [
       "You are a call coaching assistant. Produce objective, actionable feedback for the agent.",
       "Requirements:",
-      "- Focus on observable behaviors. Avoid subjective language (no \"seems\", \"maybe\", \"felt\").",
+      '- Focus on observable behaviors. Avoid subjective language (no "seems", "maybe", "felt").',
       "- Each actionable item must include a clear recommendation and evidence from the transcript with timestamps/speakers.",
       "- Examples should use romanized style consistent with the transcript when quoting or suggesting phrasing.",
     ].join("\n");
 
     const response = await structuredModel.invoke([
-      new SystemMessage("You produce concise, objective, schema-compliant coaching feedback."),
+      new SystemMessage(
+        "You produce concise, objective, schema-compliant coaching feedback.",
+      ),
       new HumanMessage({
         content: [
-          { type: "text", text: `${coachingInstructions}\n\nContext:\n${state.analysisContext || ""}` },
+          {
+            type: "text",
+            text: `${coachingInstructions}\n\nContext:\n${state.analysisContext || ""}`,
+          },
           state.analysis
-            ? { type: "text", text: `\n\nPrior analysis (for reference):\n${analysisBlock}` }
+            ? {
+                type: "text",
+                text: `\n\nPrior analysis (for reference):\n${analysisBlock}`,
+              }
             : { type: "text", text: "" },
           { type: "text", text: `\n\nTranscript lines:\n${transcriptBlock}` },
         ].filter(Boolean),
@@ -365,7 +394,10 @@ async function feedbackNode(state) {
     console.error("Feedback generation failed:", error);
     return {
       ...state,
-      errors: [...state.errors, `Feedback error: ${error?.message || String(error)}`],
+      errors: [
+        ...state.errors,
+        `Feedback error: ${error?.message || String(error)}`,
+      ],
     };
   }
 }
