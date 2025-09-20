@@ -57,7 +57,7 @@ ECS_SECURITY_GROUP_IDS=sg-123456
 ECS_ASSIGN_PUBLIC_IP=ENABLED
 
 # Worker-specific
-WORKER_GOOGLE_API_KEY=... # API key injected into Fargate task
+GOOGLE_API_KEY=... # API key injected into Fargate task
 
 # S3/R2
 S3_BUCKET_NAME=my-audit-docs

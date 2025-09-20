@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
 import { ECSClient, RunTaskCommand } from "@aws-sdk/client-ecs";
 import prisma from "@/app/lib/prisma";
 import { auth } from "@/auth";
@@ -140,37 +139,29 @@ export const POST = auth(async function POST(req) {
     }
 
     // Trigger ECS Fargate task
-    const ecsCluster =
-      process.env.ECS_CLUSTER_ARN || process.env.ECS_CLUSTER_NAME;
-    const taskDefinition =
-      process.env.ECS_TASK_DEFINITION_ARN ||
-      process.env.ECS_TASK_DEFINITION_NAME;
-    const subnets = (process.env.ECS_SUBNET_IDS || "")
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
-    const securityGroups = (process.env.ECS_SECURITY_GROUP_IDS || "")
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
-    const launchType = (process.env.ECS_LAUNCH_TYPE || "FARGATE") as
-      | "FARGATE"
-      | "EC2";
-    const platformVersion = process.env.ECS_PLATFORM_VERSION || "LATEST";
+    const ecsCluster = process.env.ECS_CLUSTER_NAME;
+    const taskDefinition = process.env.ECS_TASK_DEFINITION_ARN;
 
-    if (!ecsCluster || !taskDefinition || subnets.length === 0) {
+    if (!ecsCluster || !taskDefinition) {
       return NextResponse.json(
-        { error: "ECS configuration missing (cluster/taskDefinition/subnets)" },
+        {
+          error:
+            "ECS configuration missing (ECS_CLUSTER_NAME/ECS_TASK_DEFINITION_ARN)",
+        },
         { status: 500 },
       );
     }
 
     const ecs = new ECSClient({
       region: process.env.AWS_REGION || "us-east-1",
+      credentials: {
+        accessKeyId: process.env.AWS_ACCESS_KEY_ID || "",
+        secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY || "",
+      },
     });
 
-    // Container overrides: pass env vars the worker expects
-    const containerName = process.env.ECS_CONTAINER_NAME || "app";
+    // Hardcode container name as requested
+    const containerName = "scren-worker";
 
     // Create audit first to get the ID
     const audit = await (prisma as any).audit.create({
@@ -183,39 +174,15 @@ export const POST = auth(async function POST(req) {
       include: { callType: true },
     });
 
-    const envVars = [
-      { name: "AUDIT_ID", value: audit.id },
-      {
-        name: "GOOGLE_API_KEY",
-        value: process.env.WORKER_GOOGLE_API_KEY || "",
-      },
-      { name: "S3_BUCKET_NAME", value: process.env.S3_BUCKET_NAME || "" },
-      { name: "S3_REGION", value: process.env.S3_REGION || "auto" },
-      { name: "S3_ENDPOINT", value: process.env.S3_ENDPOINT || "" },
-      { name: "S3_ACCESS_KEY_ID", value: process.env.S3_ACCESS_KEY_ID || "" },
-      {
-        name: "S3_SECRET_ACCESS_KEY",
-        value: process.env.S3_SECRET_ACCESS_KEY || "",
-      },
-      { name: "DATABASE_URL", value: process.env.DATABASE_URL || "" },
-    ].filter((e) => e.value !== undefined);
+    // Only pass custom env AUDIT_ID as requested
+    const envVars = [{ name: "AUDIT_ID", value: audit.id }];
 
     const runTask = await ecs.send(
       new RunTaskCommand({
         cluster: ecsCluster,
         taskDefinition,
-        launchType,
-        platformVersion,
-        networkConfiguration: {
-          awsvpcConfiguration: {
-            subnets,
-            securityGroups:
-              securityGroups.length > 0 ? securityGroups : undefined,
-            assignPublicIp: (process.env.ECS_ASSIGN_PUBLIC_IP || "ENABLED") as
-              | "ENABLED"
-              | "DISABLED",
-          },
-        },
+        launchType: "FARGATE",
+        platformVersion: "LATEST",
         overrides: {
           containerOverrides: [
             {

@@ -175,15 +175,16 @@ export default function Home() {
         </div>
 
         {loading ? (
-          <div className="text-center py-8 text-gray-500">
+          <div className="text-center text-sm py-8 text-gray-500">
             Loading audits...
           </div>
         ) : error ? (
-          <div className="text-center py-8 text-red-500">
+          <div className="text-center text-sm py-8 text-red-500">
             {error}
+            <br />
             <button
               onClick={fetchAudits}
-              className="ml-2 px-3 py-1 bg-blue-500 text-white rounded text-sm hover:bg-blue-600"
+              className="px-2.5 mt-3 py-1 text-sm font-medium cursor-pointer rounded-md border border-r-2 border-b-2 border-gray-300 bg-white text-black hover:border-gray-500 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               Retry
             </button>
