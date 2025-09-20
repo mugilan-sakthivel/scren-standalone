@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import * as Select from "@radix-ui/react-select";
 import { X, ChevronDown, Plus, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 
 type Question = {
   question: string;
@@ -162,9 +163,10 @@ export default function AddCallTypeModal({
       setCallTypeId(data.callTypeId);
       setSuggestedDocs(generated);
       setStep(3);
+      toast.success("Call type created successfully!");
     } catch (error) {
       console.error("Failed to create call type:", error);
-      alert((error as Error).message);
+      toast.error((error as Error).message);
     } finally {
       setCreating(false);
     }
@@ -225,9 +227,10 @@ export default function AddCallTypeModal({
 
       // 3) Close modal
       onOpenChange(false);
+      toast.success("Call type finalized successfully!");
     } catch (error) {
       console.error("Failed to finalize call type:", error);
-      alert((error as Error).message);
+      toast.error((error as Error).message);
     } finally {
       setSubmitting(false);
     }

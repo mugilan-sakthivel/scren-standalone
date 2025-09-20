@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import * as Select from "@radix-ui/react-select";
 import { X, ChevronDown } from "lucide-react";
+import { toast } from "sonner";
 
 type FormData = {
   videoUrl: string;
@@ -15,7 +16,7 @@ type CallTypeItem = { id: string; name: string; description?: string };
 type AddAuditModalProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onSubmit: (data: FormData) => void;
+  onSubmit: (data: FormData) => Promise<void> | void;
 };
 
 export default function AddAuditModal({
@@ -29,6 +30,7 @@ export default function AddAuditModal({
   });
   const [callTypes, setCallTypes] = useState<CallTypeItem[]>([]);
   const [loadingCT, setLoadingCT] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -49,10 +51,19 @@ export default function AddAuditModal({
     run();
   }, [open]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    onSubmit(formData);
-    setFormData({ videoUrl: "", callTypeId: "" });
+    setSubmitting(true);
+    try {
+      await onSubmit(formData);
+      toast.success("Audit added successfully!");
+      onOpenChange(false);
+      setFormData({ videoUrl: "", callTypeId: "" });
+    } catch (error) {
+      toast.error((error as Error).message || "Failed to add audit");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -156,10 +167,12 @@ export default function AddAuditModal({
               </Dialog.Close>
               <button
                 type="submit"
-                disabled={!formData.videoUrl || !formData.callTypeId}
+                disabled={
+                  !formData.videoUrl || !formData.callTypeId || submitting
+                }
                 className="px-3 py-1 text-sm font-medium cursor-pointer rounded-md border border-r-2 border-b-2 border-blue-700 bg-blue-500 text-white hover:border-blue-800 hover:bg-blue-600 disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                Submit Audit
+                {submitting ? "Submitting..." : "Submit Audit"}
               </button>
             </div>
           </form>

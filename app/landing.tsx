@@ -64,14 +64,17 @@ export default function Landing() {
     return (
       <div>
         <Nav session={null} />
-        <div className="flex flex-col items-center h-[calc(100vh-160px)] justify-center">
-          <h1 className="text-4xl font-serif font-medium text-center mb-4">
-            our AI agents cut the time spend on <br /> sales call audits by
-            half.
+        <div className="flex flex-col items-center h-[calc(100vh-144px)] justify-center">
+          <h1 className="text-4xl font-serif font-medium text-center mb-6">
+            Our AI agents cut the time spend on <br />{" "}
+            <i className="pr-1.5 underline decoration-dotted text-blue-600 font-medium">
+              sales call
+            </i>{" "}
+            audits by half.
           </h1>
           <button
             onClick={() => signIn("google")}
-            className="px-4 w-fit py-2 text-sm font-medium cursor-pointer rounded-md border border-r-2 border-b-2 border-blue-700 bg-blue-500 text-white hover:border-blue-800 hover:bg-blue-600 disabled:opacity-50 flex items-center gap-1.5 disabled:cursor-not-allowed"
+            className="px-4 mb-8 w-fit py-2 text-sm font-medium cursor-pointer rounded-md border border-r-2 border-b-2 border-blue-700 bg-blue-500 text-white hover:border-blue-800 hover:bg-blue-600 disabled:opacity-50 flex items-center gap-1.5 disabled:cursor-not-allowed"
           >
             <svg
               className="h-4 w-4"
@@ -98,6 +101,53 @@ export default function Landing() {
             </svg>{" "}
             Continue with Google
           </button>
+        </div>
+
+        <div className="py-12 px-4">
+          <div className="mx-auto flex items-center flex-col">
+            <h2 className="text-3xl font-serif font-medium text-center mb-12">
+              Our Pricing
+            </h2>
+            <div className="flex items-center justify-center">
+              {/* Pro Plan */}
+              <div className="border flex flex-col rounded-xl border-gray-300 p-4 w-sm">
+                <h3 className="text font-medium border w-fit px-2 bg-black text-white border-gray-200 rounded-lg mb-3">
+                  Pro
+                </h3>
+                <div className="flex flex-col mt-3">
+                  <p className="text-2xl leading-2 font-bold mb-1">
+                    $200{" "}
+                    <span className="font-medium text-gray-700 text-sm">
+                      /per month
+                    </span>
+                  </p>
+                  <span className="text-md text-gray-700 font-normal">
+                    + additional usage
+                  </span>
+                </div>
+                <ul className="text-sm text-gray-600 space-y-2 mb-8 mt-6">
+                  <li>50 hours of call auditing included</li>
+                  <li>
+                    Additional hour charged at{" "}
+                    <span className="text-black font-medium">$4</span> per hour
+                  </li>
+                </ul>
+                <button
+                  onClick={() => signIn("google")}
+                  className="w-full py-1.5 mt-auto text-sm font-medium cursor-pointer rounded-md border border-r-2 border-b-2 border-blue-700 bg-blue-500 text-white hover:border-blue-800 hover:bg-blue-600"
+                >
+                  Get started
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex py-5 mt-20 px-12 items-center justify-between border-t border-gray-200">
+          <div className="text-lg font-semibold">scren</div>
+          <div className="text-sm text-gray-600">
+            © 2025 scren. All rights reserved.
+          </div>
         </div>
       </div>
     );

@@ -34,7 +34,6 @@ export default function Home() {
   const [showCallTypeModal, setShowCallTypeModal] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
 
   // Backend now handles unique naming and storage pathing; no frontend checks required
 
@@ -77,25 +76,17 @@ export default function Home() {
   });
 
   const handleSubmit = async (formData: any) => {
-    setSubmitting(true);
-    try {
-      const fd = new FormData();
-      fd.append("videoUrl", formData.videoUrl);
-      fd.append("callTypeId", formData.callTypeId);
+    const fd = new FormData();
+    fd.append("videoUrl", formData.videoUrl);
+    fd.append("callTypeId", formData.callTypeId);
 
-      const res = await fetch("/api/audits", { method: "POST", body: fd });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.error || `Failed to submit: ${res.status}`);
-      }
-      setShowModal(false);
-      setTimeout(fetchAudits, 800);
-    } catch (e) {
-      console.error(e);
-      alert((e as Error).message);
-    } finally {
-      setSubmitting(false);
+    const res = await fetch("/api/audits", { method: "POST", body: fd });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || `Failed to submit: ${res.status}`);
     }
+    setShowModal(false);
+    setTimeout(fetchAudits, 800);
   };
 
   const handleCreateCallType = async (payload: AddCallTypePayload) => {
@@ -134,17 +125,15 @@ export default function Home() {
         <div className="flex items-center gap-2">
           <button
             onClick={() => setShowCallTypeModal(true)}
-            disabled={submitting}
-            className="px-2.5 py-1 text-sm font-medium cursor-pointer rounded-md border border-r-2 border-b-2 border-green-700 bg-green-500 text-white hover:border-green-800 hover:bg-green-600 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="px-2.5 py-1 text-sm font-medium cursor-pointer rounded-md border border-r-2 border-b-2 border-green-600 bg-green-500 text-white hover:border-green-700 hover:bg-green-600"
           >
-            {submitting ? "Submitting..." : "Add new call type"}
+            Add new call type
           </button>
           <button
             onClick={() => setShowModal(true)}
-            disabled={submitting}
-            className="px-2.5 py-1 text-sm font-medium cursor-pointer rounded-md border border-r-2 border-b-2 border-blue-700 bg-blue-500 text-white hover:border-blue-800 hover:bg-blue-600 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="px-2.5 py-1 text-sm font-medium cursor-pointer rounded-md border border-r-2 border-b-2 border-blue-700 bg-blue-500 text-white hover:border-blue-800 hover:bg-blue-600"
           >
-            {submitting ? "Submitting..." : "Add New Audit"}
+            Add New Audit
           </button>
           <Select.Root value={sortBy} onValueChange={setSortBy}>
             <Select.Trigger className="border border-gray-300 rounded-md px-3 py-2 text-sm font-medium flex items-center justify-between w-40 h-8">

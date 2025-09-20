@@ -44,7 +44,7 @@ docker build -t video-audit-worker .
 mkdir -p test-output
 # Copy and edit env
 cp .env.example .env
-# Fill AUDIT_ID, GOOGLE_API_KEY, DATABASE_URL, and S3/R2 settings if you use supporting docs
+# Fill AUDIT_ID, GEMINI_API_KEY, DATABASE_URL, and S3/R2 settings if you use supporting docs
 
 # Run (will process once and exit)
 docker compose up --build
@@ -98,7 +98,7 @@ Set these in your Task Definition or `.env` for local runs:
 ```bash
 # Required
 AUDIT_ID=the_audit_id_to_process
-GOOGLE_API_KEY=your_gemini_api_key
+GEMINI_API_KEY=your_gemini_api_key
 DATABASE_URL=postgresql://user:password@host:5432/dbname?schema=public
 
 # Optional (required only if using supporting docs stored in S3/R2)
@@ -150,7 +150,7 @@ SUPPORTING_DOCUMENTS=sales-script.txt,product-guide.txt,faq.txt
 ```bash
 # Copy example env and set values for local run
 cp .env.example .env
-# Edit .env to fill GOOGLE_API_KEY, VIDEO_URL, and S3/R2 values
+# Edit .env to fill GEMINI_API_KEY, VIDEO_URL, and S3/R2 values
 
 # Run the worker locally
 npm install
@@ -252,7 +252,7 @@ Sample task definition for AWS Fargate:
         { "name": "NODE_ENV", "value": "production" },
         { "name": "AUDIT_ID", "value": "<audit-id>" },
         {
-          "name": "GOOGLE_API_KEY",
+          "name": "GEMINI_API_KEY",
           "value": "/aws/secretsmanager/path/or-plain-key"
         },
         {

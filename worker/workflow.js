@@ -86,7 +86,7 @@ async function transcriptionNode(state) {
         .describe(
           "Array of strings. Each string must strictly follow: [<langCode>][agent|customer][HH:MM:SS][<romanized utterance>]. " +
             "langCode examples: ta (Tamil), hi (Hindi), ml (Malayalam), fr (French). " +
-            "Use Latin letters only for the utterance; do NOT translate meaning (e.g., Tamil -> Tanglish)."
+            "Use Latin letters only for the utterance; do NOT translate meaning (e.g., Tamil -> Tanglish).",
         ),
     });
 
@@ -94,7 +94,7 @@ async function transcriptionNode(state) {
       LinesObjectSchema,
       {
         name: "RomanizedTurnList",
-      }
+      },
     );
 
     // Transcription prompt: diarized, romanized, strict array-of-lines JSON object
@@ -113,7 +113,7 @@ async function transcriptionNode(state) {
       new SystemMessage(
         "You are an expert in phonetic transcription, transliteration and diarization. " +
           "Always output Latin script and adhere to the requested object format strictly. " +
-          "Do not include explanations or markdown."
+          "Do not include explanations or markdown.",
       ),
       new HumanMessage({
         content: [
@@ -158,7 +158,7 @@ async function evaluationNode(state) {
     ) {
       supportingDocsContext = "\n\nSupporting Documents Content:\n";
       for (const [docKey, content] of Object.entries(
-        state.supportingDocumentContents
+        state.supportingDocumentContents,
       )) {
         supportingDocsContext += `\n--- ${docKey} ---\n${content}\n`;
       }
