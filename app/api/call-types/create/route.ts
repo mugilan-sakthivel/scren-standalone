@@ -1,8 +1,11 @@
 import { NextResponse } from "next/server";
 import prisma from "@/app/lib/prisma";
 import { auth } from "@/auth";
+import { z } from "zod";
+import { initializeGemini } from "@/app/lib/gemini";
+import { HumanMessage, SystemMessage } from "@langchain/core/messages";
 
-// POST /api/call-types/create - create call type and return generated required documents
+// POST /api/call-types/create - create call type and return generated documents
 export const POST = auth(async function POST(req) {
   if (!req.auth) {
     return NextResponse.json({ message: "Not authenticated" }, { status: 401 });
@@ -43,22 +46,86 @@ export const POST = auth(async function POST(req) {
       );
     }
 
-    // Hardcoded analysis placeholder - later replaced with LangChain + Gemini
-    const generatedDocs: Array<{ name: string; reason: string }> = [
-      {
-        name: "Sales Playbook / Call Script",
-        reason:
-          "This is critical for auditing if the agent followed the BANT framework and stated the correct value proposition for 'Product X'.",
-      },
-      {
-        name: "CRM Lead/Contact Information Guidelines",
-        reason:
-          "Needed to verify if the agent had the necessary information from the CRM to correctly identify the caller and their company at the start of the call.",
-      },
-    ];
+    // Validate auditing_questions structure
+    if (!Array.isArray(auditing_questions) || auditing_questions.length === 0) {
+      return NextResponse.json(
+        { error: "auditing_questions must be a non-empty array" },
+        { status: 400 },
+      );
+    }
+
+    let generatedDocs: Array<{ name: string; reason: string }> = [];
+
+    try {
+      const SuggestedDocsSchema = z.object({
+        documents: z
+          .array(
+            z.object({
+              name: z
+                .string()
+                .describe(
+                  "A concise, descriptive name for the required document.",
+                ),
+              reason: z
+                .string()
+                .describe(
+                  "A brief, clear explanation of why this document is necessary to answer the provided auditing questions.",
+                ),
+            }),
+          )
+          .describe(
+            "An array of documents that are required to audit the call.",
+          ),
+      });
+
+      const gemini = initializeGemini();
+      const structuredModel = gemini.withStructuredOutput(SuggestedDocsSchema);
+
+      const systemPrompt = `
+        You are an expert in business process management and quality assurance for customer-facing teams (sales, support, etc.).
+        Your task is to identify the essential reference documents needed to accurately audit a call based on a given set of criteria.
+
+        Analyze the user's goal (call type name and description) and the specific auditing questions they have provided.
+        Based on this, determine what documents an auditor would need to have on hand.
+
+        For example:
+        - If a question is about "mentioning the latest discount," you would need a "Pricing and Promotions Sheet."
+        - If a question is about "following the BANT framework," you would need the "Sales Call Playbook."
+        - If a question is about "correctly logging the call outcome," you would need the "CRM Usage Guidelines."
+
+        Return a list of 2 to 4 essential documents. Do not suggest generic documents unless they are clearly required.
+      `;
+
+      const userPrompt = `
+        Call Type Name: "${call_type_name}"
+        Call Type Description: "${call_type_description}"
+
+        Auditing Questions:
+        ${auditing_questions
+          .map((q: any) => `- ${q.question} (${q.description || "No description"})`)
+          .join("\n")}
+      `;
+
+      const messages = [
+        new SystemMessage(systemPrompt),
+        new HumanMessage(userPrompt),
+      ];
+
+      console.log("Invoking AI to generate required documents...");
+      const aiResponse = await structuredModel.invoke(messages);
+      generatedDocs = aiResponse.documents;
+      console.log("Successfully generated documents via AI.");
+    } catch (aiError) {
+      console.error(
+        "AI document generation failed. Proceeding with an empty list.",
+        aiError,
+      );
+      // Fallback to an empty array if AI fails
+      generatedDocs = [];
+    }
 
     // Create call type with questions and generated document placeholders (no S3 keys yet)
-    const result = await (prisma as any).$transaction(async (tx: any) => {
+    const result = await prisma.$transaction(async (tx) => {
       // Create call type
       const callType = await tx.callTypeDef.create({
         data: {
