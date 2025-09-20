@@ -31,18 +31,14 @@ This project includes a Next.js API route at `POST /api/audits` that:
 
 ### Supported Video Sources
 
-The worker automatically handles various video sources including:
+The worker supports direct video URLs for processing:
 
-- **Direct URLs**: Standard HTTP/HTTPS video URLs
-- **Google Drive**: Public Google Drive files (automatically converts sharing links to download links)
-  - Supports all Google Drive URL formats:
-    - `https://drive.google.com/file/d/FILE_ID/view?usp=sharing`
-    - `https://drive.google.com/open?id=FILE_ID`
-    - `https://docs.google.com/uc?id=FILE_ID`
-  - Handles large files with confirmation pages
-  - Validates public access permissions
+- **Direct Video URLs**: Standard HTTP/HTTPS video URLs (e.g., MP4, WebM, etc.)
+  - Publicly accessible video files hosted on any web server
+  - S3 bucket URLs (e.g., `https://bucket-name.s3.region.amazonaws.com/video.mp4`)
+  - Any direct link to a video file that can be downloaded via HTTP GET
 
-**Note**: For Google Drive files, ensure they are set to "Anyone with the link can view" (public access).
+**Note**: The video URL must be publicly accessible without authentication. The worker will download the video file and process it for audio extraction and AI analysis.
 
 Configure environment variables in `.env.local` (see `.env.example`):
 

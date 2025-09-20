@@ -94,7 +94,7 @@ export default function AddAuditModal({
                   setFormData({ ...formData, videoUrl: e.target.value })
                 }
                 className="w-full border border-gray-300 text-sm rounded-md px-3 py-2"
-                placeholder="https://drive.google.com/file/d/..."
+                placeholder="https://scren-call-vids.s3.ap-south-1.amazonaws.com/...."
                 required
               />
             </div>

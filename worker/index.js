@@ -41,10 +41,31 @@ async function main() {
     // Prepare initial state
     const initialState = {
       audioPath,
+      lines: null,
       transcription: null,
       evaluation: null,
       callType: audit.callType.name,
       format: audit.format,
+      // Analysis inputs derived from CallTypeDef
+      analysisQuestions: (audit.callType?.questions || []).map((q) => {
+        // Map DB schema to analysis schema (boolean/enum + labels)
+        if (q.answerType === "MULTIPLE_CHOICE") {
+          return {
+            question: q.question,
+            type: "enum",
+            labels: Array.isArray(q.options) && q.options.length > 0 ? q.options : ["Yes", "No"],
+          };
+        }
+        // TEXT -> turn into a binary presence check to fit the schema
+        return {
+          question: q.question,
+          type: "boolean",
+          labels: ["Yes", "No"],
+        };
+      }),
+      analysisContext: audit.callType?.description || "",
+      analysis: null,
+      feedback: null,
       // Use call type documents (s3Key) as supporting docs
       supportingDocuments: (audit.callType?.docs || [])
         .map((doc) => doc.s3Key)
@@ -68,19 +89,22 @@ async function main() {
       console.log(result.transcription);
     }
 
+    if (result.analysis) {
+      console.log("\n=== ANALYSIS (answers) ===");
+      console.log(JSON.stringify(result.analysis, null, 2));
+    }
+    if (result.feedback) {
+      console.log("\n=== FEEDBACK (actionable) ===");
+      console.log(JSON.stringify(result.feedback, null, 2));
+    }
     if (result.evaluation) {
-      console.log("\n=== EVALUATION & AUDITING ===");
+      console.log("\n=== COMBINED EVALUATION JSON ===");
       console.log(result.evaluation);
     }
 
     // Save results to database (store AI outputs: transcription and evaluation, plus any errors)
     console.log("Saving audit results to database...");
-    await updateAuditResults(
-      audit.id,
-      result.transcription,
-      result.evaluation,
-      result.errors || [],
-    );
+    await updateAuditResults(audit.id, result.transcription, result.evaluation, result.errors || []);
 
     console.log("Process completed successfully");
   } catch (error) {

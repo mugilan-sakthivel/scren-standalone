@@ -1,4 +1,4 @@
-import fs from "fs";
+import fs from "node:fs/promises";
 import path from "node:path";
 import { StateGraph, START, END } from "@langchain/langgraph";
 import { z } from "zod";
@@ -7,24 +7,51 @@ import { logError, logInfo } from "./utils/logger.js";
 import { downloadAllFiles, extractDocumentContent } from "./lib/s3.js";
 import { initializeGemini } from "./lib/gemini.js";
 
-// AI pipeline overview:
-// - transcriptionNode: Gemini transcribes base64 audio guided by prompt using call type/format; outputs text transcription.
-// - evaluationNode: Gemini evaluates the call using transcription and supporting docs content; outputs evaluation text.
+// New AI pipeline overview:
+// - supportingDocumentsNode: downloads and reads TXT docs from S3 (no AI)
+// - transcriptionNode: Gemini -> structured romanized diarized lines array
+// - analysisNode: Gemini -> answers to configured questions (boolean/enum)
+// - feedbackNode: Gemini -> objective, actionable coaching feedback (3 items)
+
+// Question schema used in analysis
+const QuestionSchema = z.object({
+  question: z.string(),
+  type: z.enum(["boolean", "enum"]),
+  labels: z.array(z.string()).min(1),
+});
 
 // Define the state structure for LangGraph (Zod schema)
 const State = z.object({
   audioPath: z.string(),
-  transcription: z.string().nullable(),
-  evaluation: z.string().nullable(),
   callType: z.string(),
   format: z.string(),
+
+  // Transcript as array and joined string for DB
+  lines: z.array(z.string()).nullable(),
+  transcription: z.string().nullable(),
+
+  // Analysis and feedback objects (stored as JSON string in evaluation)
+  analysisQuestions: z.array(QuestionSchema).default([]),
+  analysisContext: z.string().default(""),
+  analysis: z
+    .object({ answers: z.array(z.any()) })
+    .nullable()
+    .default(null),
+  feedback: z
+    .object({ actionable: z.array(z.any()) })
+    .nullable()
+    .default(null),
+  evaluation: z.string().nullable(),
+
+  // Supporting docs
   supportingDocuments: z.array(z.string()).nullable(), // S3 keys
   supportingDocumentPaths: z.record(z.string()).nullable(), // Local file paths
   supportingDocumentContents: z.record(z.string()).nullable(), // Extracted text content
+
   errors: z.array(z.string()),
 });
 
-// Supporting documents processing node
+// Supporting documents processing node (download + plain-text extraction)
 async function supportingDocumentsNode(state) {
   logInfo("Processing supporting documents...");
 
@@ -32,7 +59,7 @@ async function supportingDocumentsNode(state) {
     // Download supporting documents from S3
     const documentPaths = await downloadAllFiles(state.supportingDocuments);
 
-    // Extract content from documents
+    // Extract content from documents (TXT only)
     const documentContents = await extractDocumentContent(documentPaths);
 
     logInfo("Supporting documents processed successfully");
@@ -46,26 +73,32 @@ async function supportingDocumentsNode(state) {
     logError("Supporting documents processing", error);
     return {
       ...state,
-      errors: [...state.errors, `Supporting documents error: ${error.message}`],
+      errors: [
+        ...state.errors,
+        `Supporting documents error: ${error?.message || String(error)}`,
+      ],
       supportingDocumentPaths: {},
       supportingDocumentContents: {},
     };
   }
 }
 
-// Transcription node
+// Transcription node -> structured romanized diarized lines
 async function transcriptionNode(state) {
-  console.log("Starting transcription...");
+  logInfo("Starting transcription (structured romanized lines)...");
 
   try {
-    const geminiModel = initializeGemini(); // AI model instance for all Gemini calls
+    const geminiModel = initializeGemini();
 
     // Read audio file and convert to base64
-    const audioBuffer = fs.readFileSync(state.audioPath);
-    const audioBase64 = audioBuffer.toString("base64");
+    const abs = path.isAbsolute(state.audioPath)
+      ? state.audioPath
+      : path.resolve(process.cwd(), state.audioPath);
+    const data = await fs.readFile(abs);
+    const audioBase64 = data.toString("base64");
 
     // Best-effort mime type based on file extension
-    const ext = path.extname(state.audioPath).replace(".", "").toLowerCase();
+    const ext = path.extname(abs).replace(".", "").toLowerCase();
     const mimeMap = {
       mp3: "audio/mp3",
       wav: "audio/wav",
@@ -97,7 +130,6 @@ async function transcriptionNode(state) {
       },
     );
 
-    // Transcription prompt: diarized, romanized, strict array-of-lines JSON object
     const transcriptionPrompt = [
       'Task: Diarize and transcribe the audio, outputting ONLY a JSON object with a single key "lines" that is an array of strings.',
       "Romanize the spoken words into Latin letters (Tanglish-style if Tamil, etc.). Do NOT translate meaning.",
@@ -123,92 +155,217 @@ async function transcriptionNode(state) {
       }),
     ]);
 
-    const lines = response?.lines || [];
-    console.log("Transcription completed. Structured romanized lines:\n");
-    for (const line of lines) console.log(line);
+    const lines = Array.isArray(response?.lines) ? response.lines : [];
+    logInfo(`Transcription completed with ${lines.length} lines.`);
 
-    // Persist transcription as a newline-joined string for downstream nodes
-    const transcription = Array.isArray(lines) ? lines.join("\n") : "";
+    const transcription = lines.join("\n");
+
+    
 
     return {
       ...state,
+      lines,
       transcription,
     };
   } catch (error) {
     console.error("Transcription failed:", error);
     return {
       ...state,
-      errors: [...state.errors, `Transcription error: ${error.message}`],
+      errors: [...state.errors, `Transcription error: ${error?.message || String(error)}`],
     };
   }
 }
 
-// Evaluation and auditing node
-async function evaluationNode(state) {
-  console.log("Starting evaluation and auditing...");
-
+// Analysis node -> answer questions based on transcript + context
+async function analysisNode(state) {
+  logInfo("Starting analysis against configured questions...");
   try {
-    const geminiModel = initializeGemini(); // AI model instance for all Gemini calls
+    const geminiModel = initializeGemini();
 
-    // Build supporting documents context
-    let supportingDocsContext = "";
+    // Structured output schema for answers (position-aligned)
+    const AnswersSchema = z.object({
+      answers: z.array(
+        z.object({
+          question: z.string().describe("Original question text"),
+          type: z.enum(["boolean", "enum"]).describe("Question type"),
+          answer: z.string().describe("Must be one of the provided labels for that question"),
+          justification: z
+            .string()
+            .describe(
+              "One or two sentences citing specific evidence with timestamps and speakers (e.g., [00:00:05] agent ...)",
+            ),
+        }),
+      ),
+    });
+
+    const structuredModel = geminiModel.withStructuredOutput(AnswersSchema, {
+      name: "CallAnalysisAnswers",
+    });
+
+    const transcriptBlock = Array.isArray(state.lines)
+      ? state.lines.join("\n")
+      : state.transcription || "";
+
+    // Build a questions description to strongly constrain label choices
+    const questions = state.analysisQuestions || [];
+    const questionsBlock = questions
+      .map((q, idx) => {
+        const labelList = (q.labels || []).map((l) => `"${l}"`).join(", ");
+        return `${idx + 1}.\n   type=${q.type}\n   labels=[${labelList}]\n   text=${q.question}`;
+      })
+      .join("\n\n");
+
+    // Build context including supporting docs content if available
+    let contextBlock = state.analysisContext || "";
     if (
       state.supportingDocumentContents &&
       Object.keys(state.supportingDocumentContents).length > 0
     ) {
-      supportingDocsContext = "\n\nSupporting Documents Content:\n";
+      contextBlock += "\n\nSupporting Documents Content:\n";
       for (const [docKey, content] of Object.entries(
         state.supportingDocumentContents,
       )) {
-        supportingDocsContext += `\n--- ${docKey} ---\n${content}\n`;
+        contextBlock += `\n--- ${docKey} ---\n${content}\n`;
       }
     }
 
-    // Create evaluation prompt based on call type and supporting docs
-    const evaluationPrompt = `
-Please evaluate the following ${state.callType} call based on the transcription provided.
+    const analysisInstructions = [
+      "You are a call QA analyst. Analyze the following call transcript lines.",
+      "Important:",
+      "- The transcript lines are romanized (Latin letters) and include language codes, speakers, and timestamps.",
+      "- Use the provided domain context and strictly answer using ONLY one of the labels for each question.",
+      "- If evidence is ambiguous, pick the closest label from the provided list. Do not invent new labels.",
+      "- Provide a concise justification that points to specific evidence, including timestamps and speakers when possible.",
+    ].join("\n");
 
-Call Details:
-- Type: ${state.callType}
-- Format: ${state.format}
-  
-
-Transcription:
-${state.transcription}
-
-${supportingDocsContext}
-
-Please provide a comprehensive evaluation including:
-
-1. **Overall Performance Score** (1-10): Rate the call quality
-2. **Communication Quality**: Clarity, structure, empathy, and conciseness
-3. **Content Alignment**: How well did the call content align with supporting documents?
-4. **Outcomes**: What concrete outcomes or next steps were established?
-5. **Strengths**: What was done well
-6. **Areas for Improvement**: Specific recommendations
-7. **Key Insights**: Important observations from the call
-8. **Compliance Check**: Did the call meet ${state.callType} call standards?
-
-Provide detailed, actionable feedback based on both the call content and supporting documentation.
-`;
-
-    // AI: Evaluate call using transcription, format, and supporting docs content; returns evaluation text
-    const response = await geminiModel.invoke([
-      { type: "text", text: evaluationPrompt },
+    const response = await structuredModel.invoke([
+      new SystemMessage(
+        "You are precise and conservative. You always adhere to schemas and choose answers strictly from allowed labels.",
+      ),
+      new HumanMessage({
+        content: [
+          { type: "text", text: `${analysisInstructions}\n\nContext:\n${contextBlock}` },
+          { type: "text", text: `\n\nQuestions:\n${questionsBlock}` },
+          {
+            type: "text",
+            text: `\n\nTranscript lines (format [lang][speaker][HH:MM:SS][utterance]):\n${transcriptBlock}`,
+          },
+        ],
+      }),
     ]);
 
-    const evaluation = response.content;
-    console.log("Evaluation completed");
+    // Post-validation: align by position or question text, enforce labels
+    const cleaned = (response.answers || []).map((a, i) => {
+      const q = questions[i] || questions.find((qq) => qq.question === a.question);
+      const allowed = q?.labels || [];
+      const normalized = (a.answer || "").trim();
+      const finalAnswer = allowed.includes(normalized)
+        ? normalized
+        : allowed[0] ?? normalized;
+      return {
+        question: a.question || q?.question || `Q${i + 1}`,
+        type: a.type || q?.type || "enum",
+        answer: finalAnswer,
+        justification: a.justification || "",
+      };
+    });
 
-    return {
-      ...state,
-      evaluation,
-    };
+    const analysis = { answers: cleaned };
+    logInfo("Analysis completed");
+
+    return { ...state, analysis };
   } catch (error) {
-    console.error("Evaluation failed:", error);
+    console.error("Analysis failed:", error);
     return {
       ...state,
-      errors: [...state.errors, `Evaluation error: ${error.message}`],
+      errors: [...state.errors, `Analysis error: ${error?.message || String(error)}`],
+    };
+  }
+}
+
+// Feedback node -> objective actionable coaching (3 items)
+async function feedbackNode(state) {
+  logInfo("Starting coaching feedback generation...");
+  try {
+    const geminiModel = initializeGemini();
+
+    const FeedbackSchema = z.object({
+      actionable: z
+        .array(
+          z.object({
+            title: z
+              .string()
+              .describe(
+                "Short, specific behavior to improve (e.g., \"Confirm customer name within first 15s\")",
+              ),
+            recommendation: z
+              .string()
+              .describe(
+                "Concrete next-time instruction, imperative voice, no subjectivity.",
+              ),
+            evidence: z
+              .string()
+              .describe(
+                "Quote or reference transcript with timestamps/speakers showing the issue (e.g., [00:00:12] agent ...).",
+              ),
+            priority: z
+              .enum(["high", "medium", "low"]) // impact to CX/compliance/outcome
+              .describe("Priority of the recommendation"),
+            metric: z
+              .string()
+              .optional()
+              .describe('Optional measurable indicator to track (e.g., "Greeting within 10s").'),
+          }),
+        )
+        .min(1)
+        .describe("Return exactly 3 items."),
+    });
+
+    const structuredModel = geminiModel.withStructuredOutput(FeedbackSchema, {
+      name: "AgentCoachingFeedback",
+    });
+
+    const transcriptBlock = Array.isArray(state.lines)
+      ? state.lines.join("\n")
+      : state.transcription || "";
+    const analysisBlock = state.analysis ? JSON.stringify(state.analysis, null, 2) : "";
+
+    const coachingInstructions = [
+      "You are a call coaching assistant. Produce objective, actionable feedback for the agent.",
+      "Requirements:",
+      "- Focus on observable behaviors. Avoid subjective language (no \"seems\", \"maybe\", \"felt\").",
+      "- Each actionable item must include a clear recommendation and evidence from the transcript with timestamps/speakers.",
+      "- Examples should use romanized style consistent with the transcript when quoting or suggesting phrasing.",
+    ].join("\n");
+
+    const response = await structuredModel.invoke([
+      new SystemMessage("You produce concise, objective, schema-compliant coaching feedback."),
+      new HumanMessage({
+        content: [
+          { type: "text", text: `${coachingInstructions}\n\nContext:\n${state.analysisContext || ""}` },
+          state.analysis
+            ? { type: "text", text: `\n\nPrior analysis (for reference):\n${analysisBlock}` }
+            : { type: "text", text: "" },
+          { type: "text", text: `\n\nTranscript lines:\n${transcriptBlock}` },
+        ].filter(Boolean),
+      }),
+    ]);
+
+    const actionable = Array.isArray(response.actionable)
+      ? response.actionable.slice(0, 3)
+      : [];
+
+    const feedback = { actionable };
+    const combined = { answers: state.analysis?.answers || [], feedback };
+    const evaluation = JSON.stringify(combined, null, 2);
+
+    logInfo("Feedback generation completed");
+    return { ...state, feedback, evaluation };
+  } catch (error) {
+    console.error("Feedback generation failed:", error);
+    return {
+      ...state,
+      errors: [...state.errors, `Feedback error: ${error?.message || String(error)}`],
     };
   }
 }
@@ -220,13 +377,15 @@ function createWorkflow() {
   // Add nodes
   workflow.addNode("supporting_docs", supportingDocumentsNode);
   workflow.addNode("transcription", transcriptionNode);
-  workflow.addNode("evaluation", evaluationNode);
+  workflow.addNode("analysis", analysisNode);
+  workflow.addNode("feedback", feedbackNode);
 
   // Define edges
   workflow.addEdge(START, "supporting_docs");
   workflow.addEdge("supporting_docs", "transcription");
-  workflow.addEdge("transcription", "evaluation");
-  workflow.addEdge("evaluation", END);
+  workflow.addEdge("transcription", "analysis");
+  workflow.addEdge("analysis", "feedback");
+  workflow.addEdge("feedback", END);
 
   return workflow.compile();
 }

@@ -6,16 +6,6 @@ const config = {
   // Gemini key (unrelated to Drive); keep available for AI parts of the worker
   geminiApiKey: process.env.GEMINI_API_KEY,
 
-  // Google Drive Service Account
-  gcloudServiceAccountEmail:
-    process.env.GCLOUD_LABS_SERVICE_ACCOUNT_CLIENT_EMAIL,
-  gcloudServiceAccountPrivateKey:
-    process.env.GCLOUD_LABS_SERVICE_ACCOUNT_PRIVATE_KEY
-      // Convert escaped newlines ("\n") into real newlines
-      ?.replace(/\\n/g, "\n"),
-
-  // Optional: GCP project identifiers for quota/billing headers
-
   // S3/R2 Configuration
   s3BucketName: process.env.S3_BUCKET_NAME,
   s3Region: process.env.S3_REGION || "auto", // 'auto' for R2
@@ -29,25 +19,12 @@ const config = {
 
 // Validate required environment variables
 function validateConfig() {
-  // GOOGLE_API_KEY is not required for Service Account Drive access
   const required = ["auditId", "databaseUrl"];
   const missing = required.filter((key) => !config[key]);
 
   if (missing.length > 0) {
     throw new Error(
       `Missing required environment variables: ${missing.join(", ")}`,
-    );
-  }
-
-  if (
-    config.gcloudServiceAccountEmail &&
-    config.gcloudServiceAccountPrivateKey
-  ) {
-    console.log("Google Drive Service Account credentials loaded.");
-    console.log(`Using Service Account: ${config.gcloudServiceAccountEmail}`);
-  } else {
-    console.log(
-      "Google Drive Service Account credentials not found. Downloads from Google Drive will fail.",
     );
   }
 

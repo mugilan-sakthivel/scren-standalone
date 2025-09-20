@@ -37,7 +37,14 @@ export default function RootLayout({
         className={`${geistSans.variable} ${geistMono.variable} ${instrumentSerif.variable} antialiased`}
       >
         <SessionProvider>{children}</SessionProvider>
-        <Toaster richColors className="shadow-none" />
+        <Toaster
+          richColors
+          toastOptions={{
+            style: {
+              boxShadow: "none",
+            },
+          }}
+        />
       </body>
     </html>
   );
