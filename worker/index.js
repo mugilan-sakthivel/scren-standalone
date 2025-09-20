@@ -29,11 +29,11 @@ async function main() {
     console.log("- Video URL:", audit.videoUrl);
     console.log("- Call Type:", audit.callType.name);
     console.log("- Format:", audit.format);
-  console.log("- Call Type Docs:", (audit.callType?.docs || []).length);
+    console.log("- Call Type Docs:", (audit.callType?.docs || []).length);
 
     // Prepare media for processing
     console.log("Preparing media...");
-  const audioPath = await prepareMedia(audit.videoUrl, audit.format);
+    const audioPath = await prepareMedia(audit.videoUrl, audit.format);
 
     // Create workflow (LangGraph with AI steps for transcription and evaluation)
     const workflow = createWorkflow();

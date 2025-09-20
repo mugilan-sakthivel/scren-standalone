@@ -1,9 +1,12 @@
 import NextAuth from "next-auth";
 import Google from "next-auth/providers/google";
+import { PrismaAdapter } from "@auth/prisma-adapter";
 
 import { prisma } from "@/app/lib/prisma";
 
 export const { handlers, signIn, signOut, auth } = NextAuth({
+  // Persist users/accounts in DB via Prisma Adapter
+  adapter: PrismaAdapter(prisma),
   providers: [Google],
   callbacks: {
     async session({ session, token }) {
@@ -43,6 +46,16 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       }
 
       return session;
+    },
+    async jwt({ token, user }) {
+      // Pass user information to session callback
+      if (user) {
+        token.email = user.email;
+        token.access = user.access;
+        token.hasRequestedAccess = user.hasRequestedAccess;
+        token.accessDetails = user.accessDetails;
+      }
+      return token;
     },
   },
 });
