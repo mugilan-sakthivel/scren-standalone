@@ -174,14 +174,14 @@ export default function AddCallTypeModal({
 
   const handleFinalize = async () => {
     if (!callTypeId) {
-      alert("Unexpected error: callTypeId missing. Please retry.");
+      toast.error("Unexpected error: callTypeId missing. Please retry.");
       return;
     }
 
-    // Validate that all documents have files uploaded
+    // Validate that all documents have files selected
     const missingFiles = suggestedDocs.filter((doc) => !doc.file);
     if (missingFiles.length > 0) {
-      alert(
+      toast.error(
         `Please upload files for: ${missingFiles.map((d) => d.name).join(", ")}`,
       );
       return;
@@ -190,42 +190,29 @@ export default function AddCallTypeModal({
     try {
       setSubmitting(true);
 
-      // 1) Upload files to /api/call-types/upload
-      const uploadedDocs = await Promise.all(
-        suggestedDocs.map(async (doc) => {
-          const formData = new FormData();
-          formData.append("file", doc.file as File);
-          formData.append("callTypeId", callTypeId);
-          formData.append("fileName", (doc.file as File).name);
+      // Construct a single FormData object
+      const formData = new FormData();
+      formData.append("callTypeId", callTypeId);
 
-          const uploadRes = await fetch("/api/call-types/upload", {
-            method: "POST",
-            body: formData,
-          });
-
-          if (!uploadRes.ok) {
-            const err = await uploadRes.json().catch(() => ({}));
-            throw new Error(err.error || `Failed to upload ${doc.name}`);
-          }
-
-          const uploadData = await uploadRes.json(); // { key, fileName }
-          return { name: doc.name, s3Key: uploadData.key };
-        }),
-      );
-
-      // 2) Finalize the call type linking docs
-      const finalizeRes = await fetch("/api/call-types/finalize", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ callTypeId, documents: uploadedDocs }),
+      // Append each file, using the document name as the key
+      suggestedDocs.forEach((doc) => {
+        if (doc.file) {
+          formData.append(doc.name, doc.file);
+        }
       });
 
-      if (!finalizeRes.ok) {
-        const err = await finalizeRes.json().catch(() => ({}));
-        throw new Error(err.error || `Failed to finalize`);
+      // Send a single request to the new finalize endpoint
+      const res = await fetch("/api/call-types/finalize", {
+        method: "POST",
+        body: formData, // No 'Content-Type' header needed, browser sets it for FormData
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || `Failed to finalize call type`);
       }
 
-      // 3) Close modal
+      // Close modal and show success
       onOpenChange(false);
       toast.success("Call type finalized successfully!");
     } catch (error) {
@@ -606,6 +593,7 @@ export default function AddCallTypeModal({
                       </label>
                       <input
                         type="file"
+                        accept=".txt,.pdf,.docx,.doc"
                         onChange={(e) => {
                           const file = e.target.files?.[0] || null;
                           setSuggestedDocs((prev) =>

@@ -118,8 +118,8 @@ model CallTypeDoc {
 
   name   String
   reason String
-  // Optional uploaded file per suggestion (S3 key)
-  s3Key  String?
+  // Extracted text content from the uploaded document
+  content String?
 
   @@index([callTypeId])
 }

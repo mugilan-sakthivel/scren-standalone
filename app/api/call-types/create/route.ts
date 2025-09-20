@@ -172,7 +172,7 @@ export const POST = auth(async function POST(req) {
         }),
       );
 
-      // Create generated document placeholders (without S3 keys)
+      // Create generated document placeholders (content will be added in the finalize step)
       await Promise.all(
         generatedDocs.map((doc) =>
           tx.callTypeDoc.create({
@@ -180,7 +180,6 @@ export const POST = auth(async function POST(req) {
               callTypeId: callType.id,
               name: doc.name,
               reason: doc.reason,
-              s3Key: null,
             },
           }),
         ),

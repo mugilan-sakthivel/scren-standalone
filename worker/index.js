@@ -42,6 +42,18 @@ async function main() {
     // Create workflow (LangGraph with AI steps for transcription and evaluation)
     const workflow = createWorkflow();
 
+    // Directly build the contents object from the database records
+    const supportingDocumentContents = (audit.callType?.docs || []).reduce(
+      (acc, doc) => {
+        if (doc.content) {
+          // Use doc.name as a key for context in the AI prompt
+          acc[doc.name] = doc.content;
+        }
+        return acc;
+      },
+      {},
+    );
+
     // Prepare initial state
     const initialState = {
       audioPath,
@@ -73,12 +85,10 @@ async function main() {
       analysisContext: audit.callType?.description || "",
       analysis: null,
       feedback: null,
-      // Use call type documents (s3Key) as supporting docs
-      supportingDocuments: (audit.callType?.docs || [])
-        .map((doc) => doc.s3Key)
-        .filter(Boolean),
+      // S3-related fields are no longer needed, content is passed directly
+      supportingDocuments: null,
       supportingDocumentPaths: null,
-      supportingDocumentContents: null,
+      supportingDocumentContents,
       errors: [],
     };
 

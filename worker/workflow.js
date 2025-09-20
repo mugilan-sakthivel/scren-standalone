@@ -4,11 +4,9 @@ import { StateGraph, START, END } from "@langchain/langgraph";
 import { z } from "zod";
 import { HumanMessage, SystemMessage } from "@langchain/core/messages";
 import { logError, logInfo } from "./utils/logger.js";
-import { downloadAllFiles, extractDocumentContent } from "./lib/s3.js";
 import { initializeGemini } from "./lib/gemini.js";
 
 // New AI pipeline overview:
-// - supportingDocumentsNode: downloads and reads TXT docs from S3 (no AI)
 // - transcriptionNode: Gemini -> structured romanized diarized lines array
 // - analysisNode: Gemini -> answers to configured questions (boolean/enum)
 // - feedbackNode: Gemini -> objective, actionable coaching feedback (3 items)
@@ -44,42 +42,11 @@ const State = z.object({
   evaluation: z.string().nullable(),
 
   // Supporting docs
-  supportingDocuments: z.array(z.string()).nullable(), // S3 keys
-  supportingDocumentPaths: z.record(z.string()).nullable(), // Local file paths
+  // Content is now directly loaded from the database
   supportingDocumentContents: z.record(z.string()).nullable(), // Extracted text content
 
   errors: z.array(z.string()),
 });
-
-// Supporting documents processing node (download + plain-text extraction)
-async function supportingDocumentsNode(state) {
-  logInfo("Processing supporting documents...");
-
-  try {
-    // Download supporting documents from S3
-    const documentPaths = await downloadAllFiles(state.supportingDocuments);
-
-    // Extract content from documents (TXT only)
-    const documentContents = await extractDocumentContent(documentPaths);
-
-    return {
-      ...state,
-      supportingDocumentPaths: documentPaths,
-      supportingDocumentContents: documentContents,
-    };
-  } catch (error) {
-    logError("Supporting documents processing", error);
-    return {
-      ...state,
-      errors: [
-        ...state.errors,
-        `Supporting documents error: ${error?.message || String(error)}`,
-      ],
-      supportingDocumentPaths: {},
-      supportingDocumentContents: {},
-    };
-  }
-}
 
 // Transcription node -> structured romanized diarized lines
 async function transcriptionNode(state) {
@@ -407,15 +374,12 @@ function createWorkflow() {
   const workflow = new StateGraph(State);
 
   // Add nodes
-  workflow.addNode("supporting_docs", supportingDocumentsNode);
-  // Note: Node names must not collide with state attribute (channel) names
   workflow.addNode("transcribe", transcriptionNode);
   workflow.addNode("analyze", analysisNode);
   workflow.addNode("generate_feedback", feedbackNode);
 
   // Define edges
-  workflow.addEdge(START, "supporting_docs");
-  workflow.addEdge("supporting_docs", "transcribe");
+  workflow.addEdge(START, "transcribe");
   workflow.addEdge("transcribe", "analyze");
   workflow.addEdge("analyze", "generate_feedback");
   workflow.addEdge("generate_feedback", END);
