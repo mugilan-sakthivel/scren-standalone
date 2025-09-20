@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import Link from "next/link";
 
 import { formatDistanceToNow } from "date-fns";
 
@@ -242,6 +243,14 @@ export default function Home() {
                 </DropdownMenu.Trigger>
                 <DropdownMenu.Portal>
                   <DropdownMenu.Content className="bg-white border-2 border-gray-200 rounded-md p-1 z-10 min-w-32">
+                    <DropdownMenu.Item asChild>
+                      <Link
+                        href={`/audit/${audit.id}`}
+                        className="px-2 py-1 text-sm cursor-pointer hover:bg-gray-100 rounded block"
+                      >
+                        View Details
+                      </Link>
+                    </DropdownMenu.Item>
                     <DropdownMenu.Item
                       onClick={() => handleDelete(audit)}
                       className="px-2 py-1 text-sm cursor-pointer hover:bg-red-50 text-red-600 rounded"
