@@ -9,6 +9,7 @@ generator client {
 
 // === Enums aligned with UI selections ===
 // Removed CallType enum in favor of relational CallTypeDef model
+
 enum CallFormat {
   VoiceOnly
   Video
@@ -42,6 +43,8 @@ model Audit {
   callTypeId String
   format     CallFormat  @default(Video)
 
+  // No per-audit docs; docs are defined on CallTypeDef
+
   // Processing lifecycle
   status AuditStatus @default(PENDING)
   errors String[]    @default([])
@@ -50,13 +53,14 @@ model Audit {
   transcription String?
   evaluation    String?
 
+  // Optional media metadata
+  // (moved out in future: results table)
+
   @@index([createdAt])
   @@index([status])
   @@index([createdByEmail])
   @@index([callTypeId])
 }
-
-// Removed SupportingDoc model; supporting documents are now represented by CallTypeDoc tied to CallTypeDef
 
 // User-defined Call Type and configuration
 model CallTypeDef {
