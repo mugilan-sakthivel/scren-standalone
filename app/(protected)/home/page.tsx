@@ -105,8 +105,26 @@ export default function Home() {
     return Promise.resolve();
   };
 
-  const handleDeleteLocal = (id: string) => {
-    setAudits((prev) => prev.filter((audit) => audit.id !== id));
+  const handleDelete = async (audit: Audit) => {
+    if (audit.status === "Processing") {
+      alert("Not allowed to delete while processing");
+      return;
+    }
+    try {
+      const res = await fetch(`/api/audits/${audit.id}`, { method: "DELETE" });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}) as any);
+        const msg =
+          (data as any)?.error || `Failed to delete (status ${res.status})`;
+        alert(msg);
+        return;
+      }
+      // Optimistically update UI
+      setAudits((prev) => prev.filter((a) => a.id !== audit.id));
+    } catch (e) {
+      console.error(e);
+      alert("Failed to delete. Please try again.");
+    }
   };
 
   return (
@@ -237,7 +255,7 @@ export default function Home() {
                 <DropdownMenu.Portal>
                   <DropdownMenu.Content className="bg-white border-2 border-gray-200 rounded-md p-1 z-10 min-w-32">
                     <DropdownMenu.Item
-                      onClick={() => handleDeleteLocal(audit.id)}
+                      onClick={() => handleDelete(audit)}
                       className="px-2 py-1 text-sm cursor-pointer hover:bg-red-50 text-red-600 rounded"
                     >
                       Delete

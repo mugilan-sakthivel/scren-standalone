@@ -1,6 +1,8 @@
 import fs from "fs";
+import path from "node:path";
 import { StateGraph, START, END } from "@langchain/langgraph";
 import { z } from "zod";
+import { HumanMessage, SystemMessage } from "@langchain/core/messages";
 import { logError, logInfo } from "./utils/logger.js";
 import { downloadAllFiles, extractDocumentContent } from "./lib/s3.js";
 import { initializeGemini } from "./lib/gemini.js";
@@ -58,36 +60,75 @@ async function transcriptionNode(state) {
   try {
     const geminiModel = initializeGemini(); // AI model instance for all Gemini calls
 
-    // Read audio file
+    // Read audio file and convert to base64
     const audioBuffer = fs.readFileSync(state.audioPath);
     const audioBase64 = audioBuffer.toString("base64");
 
-    // Create transcription prompt
-    const transcriptionPrompt = `
-Please transcribe the following audio file completely and accurately.
-Include timestamps for key sections and note any important context.
-Audio format: ${state.format}
-Call type: ${state.callType}
+    // Best-effort mime type based on file extension
+    const ext = path.extname(state.audioPath).replace(".", "").toLowerCase();
+    const mimeMap = {
+      mp3: "audio/mp3",
+      wav: "audio/wav",
+      m4a: "audio/m4a",
+      aac: "audio/aac",
+      flac: "audio/flac",
+      ogg: "audio/ogg",
+      webm: "audio/webm",
+      mp4: "audio/mp4",
+      m4b: "audio/m4b",
+    };
+    const mimeType = mimeMap[ext] || "audio/wav";
 
-Please provide:
-1. Full transcription with timestamps
-2. Key topics discussed
-3. Speaker identification if multiple speakers
-4. Any notable pauses or interruptions
-`;
+    // Structured response schema: { lines: string[] }
+    const LinesObjectSchema = z.object({
+      lines: z
+        .array(z.string())
+        .describe(
+          "Array of strings. Each string must strictly follow: [<langCode>][agent|customer][HH:MM:SS][<romanized utterance>]. " +
+            "langCode examples: ta (Tamil), hi (Hindi), ml (Malayalam), fr (French). " +
+            "Use Latin letters only for the utterance; do NOT translate meaning (e.g., Tamil -> Tanglish)."
+        ),
+    });
 
-    // AI: Transcribe base64-encoded audio using prompt with call type/format; returns full text transcription
-    const response = await geminiModel.invoke([
-      { type: "text", text: transcriptionPrompt },
+    const structuredModel = geminiModel.withStructuredOutput(
+      LinesObjectSchema,
       {
-        type: "media",
-        mimeType: "audio/mp3",
-        data: audioBase64,
-      },
+        name: "RomanizedTurnList",
+      }
+    );
+
+    // Transcription prompt: diarized, romanized, strict array-of-lines JSON object
+    const transcriptionPrompt = [
+      'Task: Diarize and transcribe the audio, outputting ONLY a JSON object with a single key "lines" that is an array of strings.',
+      "Romanize the spoken words into Latin letters (Tanglish-style if Tamil, etc.). Do NOT translate meaning.",
+      "Each string MUST be formatted exactly as: [<langCode>][agent|customer][HH:MM:SS][<romanized utterance>].",
+      "Rules:",
+      "- <langCode>: ISO 639-1 if possible (ta, hi, ml, fr, en, etc.).",
+      '- Speaker: "agent" or "customer". If unsure, infer from context; keep consistent.',
+      "- Timestamp: approximate start time of the utterance in HH:MM:SS (00-padded).",
+      "- Utterance: Romanized (Latin letters), no native script, no translation, no brackets inside.",
+    ].join("\n");
+
+    const response = await structuredModel.invoke([
+      new SystemMessage(
+        "You are an expert in phonetic transcription, transliteration and diarization. " +
+          "Always output Latin script and adhere to the requested object format strictly. " +
+          "Do not include explanations or markdown."
+      ),
+      new HumanMessage({
+        content: [
+          { type: "text", text: transcriptionPrompt },
+          { type: "media", mimeType, data: audioBase64 },
+        ],
+      }),
     ]);
 
-    const transcription = response.content;
-    console.log("Transcription completed");
+    const lines = response?.lines || [];
+    console.log("Transcription completed. Structured romanized lines:\n");
+    for (const line of lines) console.log(line);
+
+    // Persist transcription as a newline-joined string for downstream nodes
+    const transcription = Array.isArray(lines) ? lines.join("\n") : "";
 
     return {
       ...state,
@@ -117,7 +158,7 @@ async function evaluationNode(state) {
     ) {
       supportingDocsContext = "\n\nSupporting Documents Content:\n";
       for (const [docKey, content] of Object.entries(
-        state.supportingDocumentContents,
+        state.supportingDocumentContents
       )) {
         supportingDocsContext += `\n--- ${docKey} ---\n${content}\n`;
       }
