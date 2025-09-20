@@ -376,16 +376,17 @@ function createWorkflow() {
 
   // Add nodes
   workflow.addNode("supporting_docs", supportingDocumentsNode);
-  workflow.addNode("transcription", transcriptionNode);
-  workflow.addNode("analysis", analysisNode);
-  workflow.addNode("feedback", feedbackNode);
+  // Note: Node names must not collide with state attribute (channel) names
+  workflow.addNode("transcribe", transcriptionNode);
+  workflow.addNode("analyze", analysisNode);
+  workflow.addNode("generate_feedback", feedbackNode);
 
   // Define edges
   workflow.addEdge(START, "supporting_docs");
-  workflow.addEdge("supporting_docs", "transcription");
-  workflow.addEdge("transcription", "analysis");
-  workflow.addEdge("analysis", "feedback");
-  workflow.addEdge("feedback", END);
+  workflow.addEdge("supporting_docs", "transcribe");
+  workflow.addEdge("transcribe", "analyze");
+  workflow.addEdge("analyze", "generate_feedback");
+  workflow.addEdge("generate_feedback", END);
 
   return workflow.compile();
 }

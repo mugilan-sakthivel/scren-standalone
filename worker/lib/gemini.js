@@ -7,7 +7,7 @@ import { config } from "../config/config.js";
  */
 function initializeGemini() {
   return new ChatGoogleGenerativeAI({
-    modelName: "gemini-2.5-flash",
+    model: "gemini-2.5-flash",
     apiKey: config.geminiApiKey,
   });
 }
