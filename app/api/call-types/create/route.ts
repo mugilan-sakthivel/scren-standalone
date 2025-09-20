@@ -102,7 +102,10 @@ export const POST = auth(async function POST(req) {
 
         Auditing Questions:
         ${auditing_questions
-          .map((q: any) => `- ${q.question} (${q.description || "No description"})`)
+          .map(
+            (q: any) =>
+              `- ${q.question} (${q.description || "No description"})`,
+          )
           .join("\n")}
       `;
 

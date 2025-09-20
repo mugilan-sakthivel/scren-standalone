@@ -70,7 +70,12 @@ export const GET = auth(async function GET(req, ctx: any) {
     const transformed = {
       id: audit.id,
       videoUrl: audit.videoUrl,
-      status: audit.status === "COMPLETED" ? "Completed" : audit.status === "FAILED" ? "Failed" : "Processing",
+      status:
+        audit.status === "COMPLETED"
+          ? "Completed"
+          : audit.status === "FAILED"
+            ? "Failed"
+            : "Processing",
       created: audit.createdAt.toISOString(),
       callType: audit.callType?.name || "",
       format: audit.format,
