@@ -20,7 +20,6 @@ async function fetchAuditById(auditId) {
             questions: true,
           },
         },
-        supportingDocs: true,
       },
     });
 

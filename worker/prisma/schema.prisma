@@ -9,7 +9,6 @@ generator client {
 
 // === Enums aligned with UI selections ===
 // Removed CallType enum in favor of relational CallTypeDef model
-
 enum CallFormat {
   VoiceOnly
   Video
@@ -37,17 +36,11 @@ model Audit {
   createdByEmail String   @default("") // owner email (from NextAuth)
 
   // Inputs from UI
-  videoUrl          String
+  videoUrl   String
   // Link to a user-defined Call Type
-  callType          CallTypeDef @relation(fields: [callTypeId], references: [id], onDelete: Restrict)
-  callTypeId        String
-  format            CallFormat  @default(Video)
-  goal              String?
-  behaviors         String[] // e.g., ["Friendly","Concise"]
-  additionalContext String?
-
-  // Context documents (TXT only, stored as S3 keys)
-  supportingDocs SupportingDoc[]
+  callType   CallTypeDef @relation(fields: [callTypeId], references: [id], onDelete: Restrict)
+  callTypeId String
+  format     CallFormat  @default(Video)
 
   // Processing lifecycle
   status AuditStatus @default(PENDING)
@@ -57,28 +50,13 @@ model Audit {
   transcription String?
   evaluation    String?
 
-  // Optional media metadata
-  durationSeconds Int?
-  audioSampleRate Int?
-
   @@index([createdAt])
   @@index([status])
   @@index([createdByEmail])
   @@index([callTypeId])
 }
 
-model SupportingDoc {
-  id        String   @id @default(cuid())
-  createdAt DateTime @default(now())
-
-  // Link to audit
-  audit   Audit  @relation(fields: [auditId], references: [id], onDelete: Cascade)
-  auditId String
-
-  // Storage and content
-  s3Key String
-  text  String? // extracted text (read from TXT)
-}
+// Removed SupportingDoc model; supporting documents are now represented by CallTypeDoc tied to CallTypeDef
 
 // User-defined Call Type and configuration
 model CallTypeDef {

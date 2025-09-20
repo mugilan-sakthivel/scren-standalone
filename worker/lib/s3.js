@@ -34,7 +34,7 @@ function initializeS3() {
 }
 
 // Download supporting document from S3
-async function downloadSupportingDocument(s3Key, outputPath) {
+async function downloadFileFromS3(s3Key, outputPath) {
   const s3 = initializeS3();
 
   const params = {
@@ -60,8 +60,8 @@ async function downloadSupportingDocument(s3Key, outputPath) {
 }
 
 // Download all supporting documents
-async function downloadAllSupportingDocuments(supportingDocuments) {
-  if (!supportingDocuments || supportingDocuments.length === 0) {
+async function downloadAllFiles(s3Keys) {
+  if (!s3Keys || s3Keys.length === 0) {
     logInfo("No supporting documents to download");
     return {};
   }
@@ -73,11 +73,11 @@ async function downloadAllSupportingDocuments(supportingDocuments) {
 
   const documents = {};
 
-  for (const s3Key of supportingDocuments) {
+  for (const s3Key of s3Keys) {
     try {
       const fileName = path.basename(s3Key);
       const outputPath = path.join(tempDir, `supporting_${fileName}`);
-      await downloadSupportingDocument(s3Key, outputPath);
+      await downloadFileFromS3(s3Key, outputPath);
       documents[s3Key] = outputPath;
     } catch (error) {
       logError(`Failed to download ${s3Key}`, error);
@@ -124,7 +124,7 @@ async function extractDocumentContent(documents) {
 
 export {
   initializeS3,
-  downloadSupportingDocument,
-  downloadAllSupportingDocuments,
+  downloadFileFromS3,
+  downloadAllFiles,
   extractDocumentContent,
 };

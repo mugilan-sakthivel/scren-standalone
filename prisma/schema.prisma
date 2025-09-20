@@ -42,12 +42,8 @@ model Audit {
   callType   CallTypeDef @relation(fields: [callTypeId], references: [id], onDelete: Restrict)
   callTypeId String
   format     CallFormat  @default(Video)
-  goal              String?
-  behaviors         String[] // e.g., ["Friendly","Concise"]
-  additionalContext String?
 
-  // Context documents (TXT only, stored as S3 keys)
-  supportingDocs SupportingDoc[]
+  // No per-audit docs; docs are defined on CallTypeDef
 
   // Processing lifecycle
   status AuditStatus @default(PENDING)
@@ -58,26 +54,12 @@ model Audit {
   evaluation    String?
 
   // Optional media metadata
-  durationSeconds Int?
-  audioSampleRate Int?
+  // (moved out in future: results table)
 
   @@index([createdAt])
   @@index([status])
   @@index([createdByEmail])
   @@index([callTypeId])
-}
-
-model SupportingDoc {
-  id        String   @id @default(cuid())
-  createdAt DateTime @default(now())
-
-  // Link to audit
-  audit   Audit  @relation(fields: [auditId], references: [id], onDelete: Cascade)
-  auditId String
-
-  // Storage and content
-  s3Key String
-  text  String? // extracted text (read from TXT)
 }
 
 // User-defined Call Type and configuration

@@ -1,11 +1,7 @@
 import fs from "fs";
 import { StateGraph, START, END } from "@langchain/langgraph";
-import { config } from "./config/config.js";
 import { logError, logInfo } from "./utils/logger.js";
-import {
-  downloadAllSupportingDocuments,
-  extractDocumentContent,
-} from "./lib/s3.js";
+import { downloadAllFiles, extractDocumentContent } from "./lib/s3.js";
 import { initializeGemini } from "./lib/gemini.js";
 
 // AI pipeline overview:
@@ -31,9 +27,7 @@ async function supportingDocumentsNode(state) {
 
   try {
     // Download supporting documents from S3
-    const documentPaths = await downloadAllSupportingDocuments(
-      state.supportingDocuments,
-    );
+    const documentPaths = await downloadAllFiles(state.supportingDocuments);
 
     // Extract content from documents
     const documentContents = await extractDocumentContent(documentPaths);

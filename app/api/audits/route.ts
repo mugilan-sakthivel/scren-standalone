@@ -46,7 +46,7 @@ export const GET = auth(async function GET(req) {
   try {
     const audits = await prisma.audit.findMany({
       where: { createdByEmail: userEmail },
-      include: { supportingDocs: true } as any,
+      include: { callType: { select: { name: true } } } as any,
       orderBy: {
         createdAt: "desc",
       },
@@ -65,12 +65,8 @@ export const GET = auth(async function GET(req) {
       created: audit.createdAt.toISOString(),
       callType: (audit as any).callType?.name ?? audit.callType,
       format: audit.format,
-      goal: audit.goal,
-      behaviors: audit.behaviors,
-      documentUrl:
-        audit.supportingDocs.length > 0
-          ? audit.supportingDocs[0].s3Key
-          : undefined,
+      // No per-audit document; docs live on call type now
+      documentUrl: undefined,
       transcription: audit.transcription,
       evaluation: audit.evaluation,
     }));
@@ -175,26 +171,20 @@ export const POST = auth(async function POST(req) {
 
     // Container overrides: pass env vars the worker expects
     const containerName = process.env.ECS_CONTAINER_NAME || "app";
-    const allowedBehaviors = ""; // behaviors are now part of Call Type configuration (not yet modeled)
 
-    // Build supporting documents list from call type docs (comma-separated S3 keys)
-    const uploadedS3Key = (callType.docs || [])
-      .map((d: { s3Key: string | null }) => d.s3Key)
-      .filter((k: string | null): k is string => !!k)
-      .join(",");
+    // Create audit first to get the ID
+    const audit = await (prisma as any).audit.create({
+      data: {
+        createdByEmail: userEmail,
+        videoUrl,
+        callType: { connect: { id: callType.id } },
+        status: "PROCESSING", // Set to processing immediately
+      },
+      include: { callType: true },
+    });
 
     const envVars = [
-      { name: "VIDEO_URL", value: videoUrl },
-      { name: "USER_EMAIL", value: userEmail },
-      { name: "CALL_TYPE", value: callType.name },
-      { name: "FORMAT", value: "Video" },
-      { name: "GOAL", value: "" },
-      { name: "ALLOWED_BEHAVIORS", value: allowedBehaviors },
-      {
-        name: "SUPPORTING_DOCUMENTS",
-        value: uploadedS3Key,
-      },
-      { name: "ADDITIONAL_CONTEXT", value: "" },
+      { name: "AUDIT_ID", value: audit.id },
       {
         name: "GOOGLE_API_KEY",
         value: process.env.WORKER_GOOGLE_API_KEY || "",
@@ -239,17 +229,7 @@ export const POST = auth(async function POST(req) {
 
     const taskArn = runTask.tasks?.[0]?.taskArn;
 
-    // Persist audit row with relation to call type
-    await (prisma as any).audit.create({
-      data: {
-        createdByEmail: userEmail,
-        videoUrl,
-        callType: { connect: { id: callType.id } },
-      },
-      include: { callType: true },
-    });
-
-    return NextResponse.json({ ok: true, taskArn });
+    return NextResponse.json({ ok: true, taskArn, auditId: audit.id });
   } catch (err: any) {
     console.error("API /api/audits error", err);
     return NextResponse.json(
